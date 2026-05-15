@@ -3,6 +3,20 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="Visualizador de mesas de votacion del Peru 2026 con datos georreferenciados, analisis y comparacion por mesa.">
+
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="Mesas 900K">
+    <meta property="og:title" content="Visualizador de Mesas de Votacion 900k Y sus vecinas">
+    <meta property="og:description" content="Explora mesas georreferenciadas y analisis de resultados electorales en Peru 2026.">
+    <meta property="og:url" content="https://mesas900k.com/visualizador_mesas.html">
+    <meta property="og:image" content="https://mesas900k.com/preview.png">
+    <meta property="og:image:alt" content="Mapa interactivo de mesas 900k de votacion en Peru 2026">
+
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="Visualizador de Mesas de Votacion 900K">
+    <meta name="twitter:description" content="Explora mesas georreferenciadas y analisis de resultados electorales en Peru 2026.">
+    <meta name="twitter:image" content="https://mesas900k.com/preview.png">
     <title>Visualizador de Mesas de Votación - Perú 2026</title>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -26,6 +40,7 @@
             display: flex;
             height: 100vh;
             min-height: 600px;
+            position: relative;
         }
         .map {
             flex: 1;
@@ -38,6 +53,37 @@
             overflow-y: auto;
             box-shadow: -2px 0 8px rgba(0, 0, 0, 0.1);
             z-index: 10;
+            transition: width 0.25s ease, padding 0.25s ease, opacity 0.25s ease;
+        }
+        .container.sidebar-collapsed .sidebar {
+            width: 0;
+            padding: 0;
+            opacity: 0;
+            overflow: hidden;
+            box-shadow: none;
+            pointer-events: none;
+        }
+        .sidebar-toggle-btn {
+            position: absolute;
+            top: 14px;
+            right: 334px;
+            z-index: 1200;
+            border: none;
+            background: #111827;
+            color: #fff;
+            border-radius: 999px;
+            padding: 8px 14px;
+            font-size: 12px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 6px 14px rgba(0, 0, 0, 0.25);
+            transition: right 0.25s ease, background 0.2s ease;
+        }
+        .sidebar-toggle-btn:hover {
+            background: #1f2937;
+        }
+        .container.sidebar-collapsed .sidebar-toggle-btn {
+            right: 14px;
         }
         .sidebar h1 {
             font-size: 18px;
@@ -140,6 +186,29 @@
             font-size: 12px;
             line-height: 1.6;
             max-width: 250px;
+        }
+        .legend-toggle-btn {
+            border: none;
+            background: #111827;
+            color: #fff;
+            border-radius: 999px;
+            padding: 6px 10px;
+            font-size: 11px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-bottom: 8px;
+        }
+        .legend-toggle-btn:hover {
+            background: #1f2937;
+        }
+        .legend-content {
+            display: block;
+        }
+        .legend.collapsed {
+            padding: 10px;
+        }
+        .legend.collapsed .legend-content {
+            display: none;
         }
         .legend h3 {
             margin-bottom: 10px;
@@ -522,13 +591,24 @@
                 height: auto;
                 min-height: 0;
                 flex-direction: column;
+                position: relative;
             }
             .sidebar {
                 width: 100%;
                 max-height: 45vh;
             }
+            .container.sidebar-collapsed .sidebar {
+                max-height: 0;
+            }
             .map {
                 min-height: 45vh;
+            }
+            .sidebar-toggle-btn {
+                top: 10px;
+                right: 10px;
+            }
+            .container.sidebar-collapsed .sidebar-toggle-btn {
+                right: 10px;
             }
             .analysis-panel {
                 width: 100%;
@@ -919,7 +999,7 @@
 </head>
 <body>
     <div class="page">
-        <div class="container">
+        <div class="container sidebar-collapsed">
             <div class="map" id="map"></div>
             <div class="analysis-panel">
                 <div class="analysis-header">
@@ -949,7 +1029,7 @@
                 </div>
                 <div class="analysis-detail" id="analysis-detail" style="display:none;"></div>
             </div>
-            <div class="sidebar">
+            <div class="sidebar" id="sidebar-main">
             <h1>🗺️ Locales de Votación</h1>
             <div class="stats">
                 <div class="stats-item">
@@ -976,6 +1056,7 @@
             </div>
             <div id="mesa-list"></div>
             </div>
+            <button id="sidebar-toggle" class="sidebar-toggle-btn" type="button" aria-expanded="false" aria-controls="sidebar-main">Mostrar info</button>
         </div>
     </div>
 
@@ -993,30 +1074,47 @@
         legend.onAdd = function() {
             const div = L.DomUtil.create('div', 'legend');
             div.innerHTML = `
-                <h3>ℹ️ Información</h3>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #dc2626;"></div>
-                    <span>Ganó Juntos por el Perú (<span id="legend-count-juntos">0</span>)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #0ea5e9;"></div>
-                    <span>Ganó Renovación Popular (<span id="legend-count-renov">0</span>)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #fcd34d;"></div>
-                    <span>Empate de votos (<span id="legend-count-empate">0</span>)</span>
-                </div>
-                <div class="legend-item">
-                    <div class="legend-color" style="background: #9ca3af;"></div>
-                    <span>Sin votos (en conteo) (<span id="legend-count-conteo">0</span>)</span>
-                </div>
-                <div style="margin-top: 10px; font-size: 11px; color: #666;">
-                    El tamaño del círculo representa la cantidad de mesas por local
+                <button id="legend-toggle" class="legend-toggle-btn" type="button" aria-expanded="false">Mostrar info</button>
+                <div class="legend-content" id="legend-content">
+                    <h3>ℹ️ Información</h3>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #dc2626;"></div>
+                        <span>Ganó Juntos por el Perú (<span id="legend-count-juntos">0</span>)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #0ea5e9;"></div>
+                        <span>Ganó Renovación Popular (<span id="legend-count-renov">0</span>)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #fcd34d;"></div>
+                        <span>Empate de votos (<span id="legend-count-empate">0</span>)</span>
+                    </div>
+                    <div class="legend-item">
+                        <div class="legend-color" style="background: #9ca3af;"></div>
+                        <span>Sin votos (en conteo) (<span id="legend-count-conteo">0</span>)</span>
+                    </div>
+                    <div style="margin-top: 10px; font-size: 11px; color: #666;">
+                        El tamaño del círculo representa la cantidad de mesas por local
+                    </div>
                 </div>
             `;
+
+            div.classList.add('collapsed');
+            L.DomEvent.disableClickPropagation(div);
             return div;
         };
         legend.addTo(map);
+
+        const legendContainer = document.querySelector('.legend');
+        const legendToggleButton = document.getElementById('legend-toggle');
+        if (legendContainer && legendToggleButton) {
+            legendToggleButton.addEventListener('click', () => {
+                const collapsed = legendContainer.classList.contains('collapsed');
+                legendContainer.classList.toggle('collapsed', !collapsed);
+                legendToggleButton.textContent = collapsed ? 'Ocultar info' : 'Mostrar info';
+                legendToggleButton.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
+            });
+        }
 
         let mesasData = [];
         let localesData = [];
@@ -1036,8 +1134,30 @@
         const analysisReportWrap = document.getElementById('analysis-report-wrap');
         const analysisDetail = document.getElementById('analysis-detail');
         const analysisScopeSelect = document.getElementById('analysis-scope-select');
+        const mainContainer = document.querySelector('.container');
+        const sidebarToggleButton = document.getElementById('sidebar-toggle');
         let selectedAnalysisScope = analysisScopeSelect ? analysisScopeSelect.value : '5km';
         let currentModalAnalysisState = null;
+
+        function setSidebarCollapsed(collapsed) {
+            if (!mainContainer || !sidebarToggleButton) return;
+            mainContainer.classList.toggle('sidebar-collapsed', collapsed);
+            sidebarToggleButton.textContent = collapsed ? 'Mostrar info' : 'Ocultar info';
+            sidebarToggleButton.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+
+            // Leaflet needs a resize hint when map container size changes.
+            setTimeout(() => map.invalidateSize(), 260);
+        }
+
+        if (sidebarToggleButton) {
+            sidebarToggleButton.addEventListener('click', () => {
+                const collapsed = mainContainer.classList.contains('sidebar-collapsed');
+                setSidebarCollapsed(!collapsed);
+            });
+        }
+
+        // Always start with info panel minimized so it does not cover the map.
+        setSidebarCollapsed(true);
 
         function escapeHtml(value) {
             return String(value ?? '')
