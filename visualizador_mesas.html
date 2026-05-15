@@ -1,0 +1,2560 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Visualizador de Mesas de Votación - Perú 2026</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f5f5f5;
+            color: #333;
+        }
+        .page {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+        .container {
+            display: flex;
+            height: 100vh;
+            min-height: 600px;
+        }
+        .map {
+            flex: 1;
+            position: relative;
+        }
+        .sidebar {
+            width: 320px;
+            background: white;
+            padding: 20px;
+            overflow-y: auto;
+            box-shadow: -2px 0 8px rgba(0, 0, 0, 0.1);
+            z-index: 10;
+        }
+        .sidebar h1 {
+            font-size: 18px;
+            margin-bottom: 15px;
+            color: #222;
+            border-bottom: 2px solid #e74c3c;
+            padding-bottom: 10px;
+        }
+        .stats {
+            background: #ecf0f1;
+            padding: 12px;
+            border-radius: 4px;
+            margin-bottom: 20px;
+            font-size: 13px;
+        }
+        .stats-item {
+            display: flex;
+            justify-content: space-between;
+            margin: 6px 0;
+        }
+        .stats-label {
+            font-weight: 600;
+            color: #555;
+        }
+        .stats-value {
+            font-weight: bold;
+            color: #e74c3c;
+        }
+        .search-box {
+            margin-bottom: 20px;
+        }
+        .search-box input {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+        .search-box input:focus {
+            outline: none;
+            border-color: #e74c3c;
+            box-shadow: 0 0 4px rgba(231, 76, 60, 0.3);
+        }
+        .mesa-info {
+            background: #fafafa;
+            border-left: 3px solid #e74c3c;
+            padding: 12px;
+            margin-bottom: 15px;
+            border-radius: 2px;
+            font-size: 12px;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+        .mesa-info:hover {
+            background: #f0f0f0;
+            box-shadow: 0 2px 6px rgba(0, 0, 0, 0.1);
+        }
+        .mesa-mesa {
+            font-weight: bold;
+            color: #e74c3c;
+            margin-bottom: 4px;
+        }
+        .mesa-local {
+            color: #555;
+            margin-bottom: 4px;
+        }
+        .mesa-ubigeo {
+            color: #888;
+            font-size: 11px;
+        }
+        .mesa-coords {
+            color: #888;
+            font-size: 11px;
+            margin-top: 4px;
+            font-family: monospace;
+        }
+        .loading {
+            text-align: center;
+            padding: 20px;
+            color: #888;
+        }
+        .spinner {
+            border: 3px solid #ecf0f1;
+            border-top: 3px solid #e74c3c;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .legend {
+            background: white;
+            padding: 15px;
+            border-radius: 4px;
+            box-shadow: 0 0 8px rgba(0, 0, 0, 0.1);
+            font-size: 12px;
+            line-height: 1.6;
+            max-width: 250px;
+        }
+        .legend h3 {
+            margin-bottom: 10px;
+            font-size: 13px;
+            font-weight: bold;
+            color: #333;
+        }
+        .legend-item {
+            display: flex;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .legend-color {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            margin-right: 8px;
+            flex-shrink: 0;
+        }
+        .no-results {
+            text-align: center;
+            padding: 20px;
+            color: #888;
+            font-size: 12px;
+        }
+        .analysis-panel {
+            background: #ffffff;
+            border-left: 1px solid #d1d5db;
+            padding: 14px 18px;
+            width: 500px;
+            min-width: 360px;
+            max-width: 540px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            overflow: hidden;
+        }
+        .analysis-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+        .analysis-title {
+            font-size: 15px;
+            font-weight: 700;
+            color: #1f2937;
+        }
+        .analysis-subtitle {
+            font-size: 12px;
+            color: #4b5563;
+        }
+        .analysis-distinct-kpi {
+            font-size: 26px;
+            font-weight: 800;
+            line-height: 1.1;
+            color: #111111;
+            letter-spacing: -0.02em;
+            margin-top: 2px;
+        }
+        .analysis-distinct-kpi .kpi-label {
+            display: block;
+            font-size: 11px;
+            font-weight: 700;
+            color: #4b5563;
+            letter-spacing: 0.02em;
+            margin-bottom: 2px;
+        }
+        .analysis-distinct-kpi .kpi-main {
+            display: flex;
+            align-items: baseline;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .analysis-distinct-kpi .kpi-count {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 800;
+            letter-spacing: 0;
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #ef4444;
+        }
+        .analysis-distinct-kpi .kpi-votes {
+            font-size: 14px;
+            font-weight: 700;
+            color: #374151;
+            letter-spacing: 0;
+        }
+        .analysis-distinct-kpi .kpi-split {
+            margin-top: 4px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #374151;
+            letter-spacing: 0;
+        }
+        .analysis-distinct-kpi.is-distinct {
+            color: #b91c1c;
+        }
+        .analysis-scope-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 11px;
+            color: #4b5563;
+            font-weight: 700;
+        }
+        .analysis-scope-control select {
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            background: #ffffff;
+            color: #111827;
+            padding: 5px 8px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+        .analysis-controls {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .analysis-controls input,
+        .analysis-controls select {
+            padding: 6px 8px;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            font-size: 12px;
+            background: #fff;
+        }
+        .analysis-table-wrap {
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            overflow: auto;
+            flex: 1;
+        }
+        .analysis-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            min-width: 980px;
+        }
+        .analysis-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #f3f4f6;
+            color: #374151;
+            padding: 8px;
+            border-bottom: 1px solid #d1d5db;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .analysis-table td {
+            padding: 7px 8px;
+            border-bottom: 1px solid #f1f5f9;
+            white-space: nowrap;
+        }
+        .analysis-table tbody tr:hover {
+            background: #f9fafb;
+        }
+        .analysis-badge {
+            display: inline-block;
+            padding: 2px 7px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .analysis-badge.similar {
+            background: #ffffff;
+            color: #111111;
+            border: 1px solid #111111;
+        }
+        .analysis-badge.distinto {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #b91c1c;
+        }
+        /* Tabs */
+        .analysis-tabs {
+            display: flex;
+            gap: 4px;
+            border-bottom: 2px solid #e5e7eb;
+            flex-shrink: 0;
+        }
+        .analysis-tab-btn {
+            padding: 6px 16px;
+            font-size: 12px;
+            font-weight: 600;
+            border: none;
+            background: transparent;
+            color: #6b7280;
+            cursor: pointer;
+            border-bottom: 2px solid transparent;
+            margin-bottom: -2px;
+            border-radius: 4px 4px 0 0;
+            transition: color 0.15s, border-color 0.15s;
+        }
+        .analysis-tab-btn:hover {
+            color: #1f2937;
+            background: #f9fafb;
+        }
+        .analysis-tab-btn.active {
+            color: #b91c1c;
+            border-bottom-color: #b91c1c;
+        }
+        /* Report view */
+        .report-wrap {
+            border: 1px solid #e5e7eb;
+            border-radius: 6px;
+            overflow: auto;
+            flex: 1;
+        }
+        .report-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+            min-width: 860px;
+        }
+        .report-table thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            background: #1f2937;
+            color: #f9fafb;
+            padding: 8px;
+            border-bottom: 2px solid #374151;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .report-table td {
+            padding: 6px 8px;
+            border-bottom: 1px solid #f1f5f9;
+            white-space: nowrap;
+        }
+        .report-table tbody tr:hover {
+            background: #fef9f9;
+        }
+        .report-rank {
+            font-weight: 700;
+            color: #6b7280;
+            font-size: 11px;
+            width: 36px;
+            text-align: right;
+        }
+        .delta-bar-cell {
+            width: 90px;
+        }
+        .delta-bar-bg {
+            background: #f3f4f6;
+            border-radius: 3px;
+            height: 8px;
+            width: 80px;
+            overflow: hidden;
+        }
+        .delta-bar-fill {
+            height: 100%;
+            border-radius: 3px;
+        }
+        .delta-distinct-juntos { color: #b91c1c; font-weight: 800; }
+        .delta-distinct-renov  { color: #0284c7; font-weight: 800; }
+        .delta-normal   { color: #111111; font-weight: 700; }
+        .analysis-badge.distinto-juntos {
+            background: #fee2e2;
+            color: #991b1b;
+            border: 1px solid #b91c1c;
+        }
+        .analysis-badge.distinto-renov {
+            background: #e0f2fe;
+            color: #075985;
+            border: 1px solid #0284c7;
+        }
+        .analysis-empty {
+            color: #6b7280;
+            font-size: 12px;
+            padding: 20px;
+            text-align: center;
+        }
+        .analysis-action-btn {
+            border: 1px solid #0f766e;
+            background: #14b8a6;
+            color: #ffffff;
+            border-radius: 4px;
+            font-size: 11px;
+            padding: 4px 7px;
+            cursor: pointer;
+            position: relative;
+        }
+        .analysis-action-btn:hover {
+            background: #0d9488;
+        }
+        .analysis-action-btn.is-loading {
+            opacity: 0.8;
+            cursor: wait;
+            pointer-events: none;
+            padding-left: 24px;
+        }
+        .analysis-action-btn.is-loading::before {
+            content: '';
+            position: absolute;
+            left: 7px;
+            top: 50%;
+            width: 10px;
+            height: 10px;
+            border: 2px solid rgba(255, 255, 255, 0.5);
+            border-top-color: #ffffff;
+            border-radius: 50%;
+            transform: translateY(-50%);
+            animation: spin 0.8s linear infinite;
+        }
+        .modal-loading-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            width: 100%;
+            height: 100%;
+            min-height: 120px;
+            color: #4b5563;
+            font-size: 12px;
+            font-weight: 700;
+            background: #f9fafb;
+            border: 1px dashed #d1d5db;
+            border-radius: 6px;
+        }
+        .modal-loading-spinner {
+            width: 16px;
+            height: 16px;
+            border: 2px solid #d1d5db;
+            border-top-color: #14b8a6;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        .analysis-detail {
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            background: #f9fafb;
+            padding: 10px;
+            font-size: 12px;
+        }
+        .analysis-detail h4 {
+            margin: 0 0 6px 0;
+            font-size: 13px;
+            color: #1f2937;
+        }
+        .analysis-detail-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+            gap: 6px 12px;
+            margin-bottom: 8px;
+        }
+        .analysis-detail-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 11px;
+        }
+        .analysis-detail-table th,
+        .analysis-detail-table td {
+            border-bottom: 1px solid #e5e7eb;
+            padding: 4px 6px;
+            text-align: left;
+            white-space: nowrap;
+        }
+        .analysis-detail-block {
+            margin-top: 8px;
+            max-height: 180px;
+            overflow: auto;
+            border: 1px solid #e5e7eb;
+            border-radius: 4px;
+            background: #fff;
+        }
+        @media (max-width: 900px) {
+            .container {
+                height: auto;
+                min-height: 0;
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                max-height: 45vh;
+            }
+            .map {
+                min-height: 45vh;
+            }
+            .analysis-panel {
+                width: 100%;
+                min-width: 0;
+                max-width: none;
+                height: auto;
+                min-height: 300px;
+                border-left: none;
+                border-top: 1px solid #d1d5db;
+            }
+        }
+        /* Modal popup styles */
+        .modal-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            gap: 10px;
+            flex-wrap: wrap;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 9000;
+            justify-content: center;
+            align-items: center;
+        }
+        .modal-overlay.active {
+        .modal-scope-control {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #374151;
+        }
+        .modal-scope-control select {
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            background: #ffffff;
+            color: #111827;
+            padding: 5px 8px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+            display: flex;
+        }
+        .modal-content {
+            background: white;
+            border-radius: 8px;
+            width: 90vw;
+            height: 90vh;
+            max-width: 1400px;
+            max-height: 900px;
+            display: flex;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            overflow: hidden;
+        }
+        .modal-left {
+                flex: 1 1 50%;
+                min-width: 420px;
+                min-height: 100%;
+            position: relative;
+            border-right: 1px solid #e5e7eb;
+                background: #eef2f7;
+        }
+        .modal-map {
+            width: 100%;
+            height: 100%;
+        }
+        .modal-right {
+                flex: 1 1 50%;
+                min-width: 0;
+            display: flex;
+            flex-direction: column;
+            padding: 20px;
+            overflow-y: auto;
+            background: #fafafa;
+        }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #e74c3c;
+        }
+        .modal-header h2 {
+            font-size: 20px;
+            color: #111827;
+            margin: 0;
+        }
+        .modal-close-btn {
+            background: #e74c3c;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+        }
+        .modal-close-btn:hover {
+            background: #c0392b;
+        }
+        .modal-columns {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            flex: 1;
+        }
+        .modal-column {
+            background: white;
+            padding: 15px;
+            border-radius: 6px;
+            border-left: 3px solid #e74c3c;
+        }
+        .modal-column h3 {
+            font-size: 14px;
+            font-weight: 700;
+            color: #111827;
+            margin-bottom: 12px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .modal-data-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 8px 0;
+            border-bottom: 1px solid #f0f0f0;
+            font-size: 13px;
+        }
+        .modal-data-label {
+            font-weight: 600;
+            color: #555;
+        }
+        .modal-data-value {
+            font-weight: bold;
+            color: #e74c3c;
+        }
+        .modal-summary {
+            margin-top: 20px;
+            padding: 15px;
+            background: #fff8f7;
+            border-left: 4px solid #e74c3c;
+            border-radius: 4px;
+        }
+        .modal-summary h4 {
+            font-size: 13px;
+            color: #111827;
+            margin-bottom: 8px;
+            font-weight: 700;
+        }
+        .modal-summary-value {
+            font-size: 16px;
+            font-weight: bold;
+            color: #e74c3c;
+        }
+        /* Expandable neighbors container */
+        .modal-neighbors-container {
+            margin-top: 16px;
+            padding: 12px;
+            background: #f0f9ff;
+            border-left: 4px solid #14b8a6;
+            border-radius: 4px;
+        }
+        .modal-neighbors-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            cursor: pointer;
+            padding: 8px 0;
+            user-select: none;
+        }
+        .modal-neighbors-header:hover {
+            opacity: 0.8;
+        }
+        .modal-neighbors-header h4 {
+            font-size: 13px;
+            color: #111827;
+            margin: 0;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .modal-neighbors-toggle {
+            display: inline-block;
+            font-size: 12px;
+            color: #14b8a6;
+            font-weight: bold;
+            transition: transform 0.2s ease;
+        }
+        .modal-neighbors-toggle.collapsed {
+            transform: rotate(-90deg);
+        }
+        .modal-neighbors-list {
+            max-height: 500px;
+            overflow-y: auto;
+            margin-top: 12px;
+            display: block;
+        }
+        .modal-neighbors-list.collapsed {
+            display: none;
+        }
+        .neighbor-row {
+            padding: 10px;
+            margin-bottom: 8px;
+            background: #fff;
+            border: 1px solid #d1d5db;
+            border-radius: 4px;
+            font-size: 11px;
+            position: relative;
+            overflow: hidden;
+        }
+        .neighbor-row::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 5px;
+            background: transparent;
+        }
+        .neighbor-row:hover {
+            background: #f9fafb;
+            border-color: #14b8a6;
+        }
+        .neighbor-row.winner-juntos {
+            border-left: 8px solid #dc2626;
+            background: #fee2e2;
+            box-shadow: inset 0 0 0 1px rgba(220, 38, 38, 0.18);
+        }
+        .neighbor-row.winner-renov {
+            border-left: 8px solid #0ea5e9;
+            background: #dbeafe;
+            box-shadow: inset 0 0 0 1px rgba(14, 165, 233, 0.18);
+        }
+        .neighbor-row.winner-empate {
+            border-left: 8px solid #f59e0b;
+            background: #fef3c7;
+            box-shadow: inset 0 0 0 1px rgba(245, 158, 11, 0.18);
+        }
+        .neighbor-row.winner-juntos::before {
+            background: linear-gradient(90deg, #fecaca 0%, #dc2626 100%);
+        }
+        .neighbor-row.winner-renov::before {
+            background: linear-gradient(90deg, #bae6fd 0%, #0ea5e9 100%);
+        }
+        .neighbor-row.winner-empate::before {
+            background: linear-gradient(90deg, #fde68a 0%, #f59e0b 100%);
+        }
+        .neighbor-row-header {
+            font-weight: bold;
+            color: #111827;
+            margin-top: 4px;
+            margin-bottom: 6px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .neighbor-row-mesa-id {
+            color: #111827;
+            font-weight: 600;
+        }
+        .neighbor-row.winner-juntos .neighbor-row-mesa-id {
+            color: #7f1d1d;
+        }
+        .neighbor-row.winner-renov .neighbor-row-mesa-id {
+            color: #075985;
+        }
+        .neighbor-row.winner-empate .neighbor-row-mesa-id {
+            color: #b45309;
+        }
+        .neighbor-row-distance {
+            font-size: 10px;
+            color: #999;
+        }
+        .neighbor-winner-chip {
+            display: inline-block;
+            padding: 3px 10px;
+            margin-left: 8px;
+            border-radius: 999px;
+            font-size: 11px;
+            font-weight: 700;
+            vertical-align: middle;
+        }
+        .neighbor-winner-chip.juntos {
+            color: #7f1d1d;
+            background: #fecaca;
+        }
+        .neighbor-winner-chip.renov {
+            color: #075985;
+            background: #bae6fd;
+        }
+        .neighbor-winner-chip.empate {
+            color: #92400e;
+            background: #fde68a;
+        }
+        .neighbor-winner-banner {
+            display: inline-block;
+            margin: 2px 0 8px;
+            padding: 2px 8px;
+            border-radius: 999px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            text-transform: uppercase;
+        }
+        .neighbor-winner-banner.juntos {
+            color: #7f1d1d;
+            background: #fee2e2;
+        }
+        .neighbor-winner-banner.renov {
+            color: #075985;
+            background: #e0f2fe;
+        }
+        .neighbor-winner-banner.empate {
+            color: #92400e;
+            background: #fef3c7;
+        }
+        .neighbor-row-data {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 4px 8px;
+        }
+        .neighbor-data-item {
+            display: flex;
+            justify-content: space-between;
+        }
+        .neighbor-data-label {
+            color: #666;
+            font-weight: 600;
+        }
+        .neighbor-data-value {
+            color: #111827;
+            font-weight: bold;
+        }
+        .neighbor-row.winner-juntos .neighbor-data-label,
+        .neighbor-row.winner-juntos .neighbor-data-value {
+            color: #7f1d1d;
+        }
+        .neighbor-row.winner-renov .neighbor-data-label,
+        .neighbor-row.winner-renov .neighbor-data-value {
+            color: #075985;
+        }
+        .neighbor-row.winner-empate .neighbor-data-label,
+        .neighbor-row.winner-empate .neighbor-data-value {
+            color: #92400e;
+        }
+        .neighbor-row-comparison {
+            margin-top: 8px;
+            padding-top: 8px;
+            border-top: 1px solid #e5e7eb;
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+        }
+        .neighbor-diff-label {
+            color: #666;
+        }
+        .neighbor-diff-value {
+            font-weight: bold;
+            color: #e74c3c;
+        }
+        /* Neighbor blinking animation */
+        @keyframes blink {
+            0%, 49% {
+                opacity: 1;
+            }
+            50%, 100% {
+                opacity: 0.3;
+            }
+        }
+        .neighbor-marker {
+            animation: blink 1.2s infinite;
+                filter: drop-shadow(0 0 6px rgba(2, 132, 199, 0.85));
+            }
+            .leaflet-interactive.neighbor-marker {
+                animation: blink 1s infinite;
+            }
+            .leaflet-interactive.neighbor-marker,
+            .leaflet-interactive.neighbor-marker:hover {
+                stroke: #0f766e;
+                fill: #14b8a6;
+                stroke-width: 2;
+        }
+    </style>
+</head>
+<body>
+    <div class="page">
+        <div class="container">
+            <div class="map" id="map"></div>
+            <div class="analysis-panel">
+                <div class="analysis-header">
+                    <div>
+                        <div class="analysis-title">🔺 Analisis de vecinas</div>
+                        <div class="analysis-subtitle" id="analysis-summary">Cargando analisis...</div>
+                        <div class="analysis-distinct-kpi" id="analysis-distinct-kpi">
+                            <span class="kpi-label">Comportamiento distinto</span>
+                            <div class="kpi-main">
+                                <span id="analysis-distinct-pct">0.00%</span>
+                                <span class="kpi-count" id="analysis-distinct-count">0 mesas</span>
+                                <span class="kpi-votes" id="analysis-distinct-votes">0 votos</span>
+                            </div>
+                            <div class="kpi-split" id="analysis-distinct-split">Juntos: 0 votos | Renovación: 0 votos</div>
+                        </div>
+                    </div>
+                    <div class="analysis-scope-control">
+                        <label for="analysis-scope-select">Ámbito</label>
+                        <select id="analysis-scope-select">
+                            <option value="5km" selected>5 km (fallback 10 km)</option>
+                            <option value="10km">10 km</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="report-wrap" id="analysis-report-wrap">
+                    <div class="analysis-empty">Cargando reporte...</div>
+                </div>
+                <div class="analysis-detail" id="analysis-detail" style="display:none;"></div>
+            </div>
+            <div class="sidebar">
+            <h1>🗺️ Locales de Votación</h1>
+            <div class="stats">
+                <div class="stats-item">
+                    <span class="stats-label">Total Mesas:</span>
+                    <span class="stats-value" id="total-mesas">0</span>
+                </div>
+                <div style="margin-left: 10px; margin-top: 6px; font-size: 12px;">
+                    <div class="stats-item">
+                        <span class="stats-label" style="font-size: 11px; color: #666;">✓ Contabilizadas:</span>
+                        <span class="stats-value" id="mesas-contabilizadas" style="color: #10b981; font-size: 12px;">0</span>
+                    </div>
+                    <div class="stats-item" style="cursor: pointer;" id="mesas-conteo-btn" title="Click para listar mesas en conteo">
+                        <span class="stats-label" style="font-size: 11px; color: #666;">⏳ En Conteo:</span>
+                        <span class="stats-value" id="mesas-sin-contabilizar" style="color: #9ca3af; font-size: 12px;">0</span>
+                    </div>
+                </div>
+                <div class="stats-item" style="margin-top: 10px; border-top: 1px solid #ddd; padding-top: 8px;">
+                    <span class="stats-label">Centros de Votación:</span>
+                    <span class="stats-value" id="total-locales">0</span>
+                </div>
+            </div>
+            <div class="search-box">
+                <input type="text" id="search-input" placeholder="Buscar local, mesa, ubigeo...">
+            </div>
+            <div id="mesa-list"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Inicializar mapa
+        const map = L.map('map').setView([-9.19, -75.015], 5);
+        
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors',
+            maxZoom: 19
+        }).addTo(map);
+
+        // Control de leyenda
+        const legend = L.control({ position: 'bottomright' });
+        legend.onAdd = function() {
+            const div = L.DomUtil.create('div', 'legend');
+            div.innerHTML = `
+                <h3>ℹ️ Información</h3>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #dc2626;"></div>
+                    <span>Ganó Juntos por el Perú (<span id="legend-count-juntos">0</span>)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #0ea5e9;"></div>
+                    <span>Ganó Renovación Popular (<span id="legend-count-renov">0</span>)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #fcd34d;"></div>
+                    <span>Empate de votos (<span id="legend-count-empate">0</span>)</span>
+                </div>
+                <div class="legend-item">
+                    <div class="legend-color" style="background: #9ca3af;"></div>
+                    <span>Sin votos (en conteo) (<span id="legend-count-conteo">0</span>)</span>
+                </div>
+                <div style="margin-top: 10px; font-size: 11px; color: #666;">
+                    El tamaño del círculo representa la cantidad de mesas por local
+                </div>
+            `;
+            return div;
+        };
+        legend.addTo(map);
+
+        let mesasData = [];
+        let localesData = [];
+        let localMarkers = [];
+        let localMarkerIndex = new Map();
+        let mesaToLocalKey = new Map();
+        let mesaDataIndex = new Map();
+        let mesaAnalysisData = [];
+        const searchInput = document.getElementById('search-input');
+        const mesaList = document.getElementById('mesa-list');
+        const analysisSummary = document.getElementById('analysis-summary');
+        const analysisDistinctKpi = document.getElementById('analysis-distinct-kpi');
+        const analysisDistinctPct = document.getElementById('analysis-distinct-pct');
+        const analysisDistinctCount = document.getElementById('analysis-distinct-count');
+        const analysisDistinctVotes = document.getElementById('analysis-distinct-votes');
+        const analysisDistinctSplit = document.getElementById('analysis-distinct-split');
+        const analysisReportWrap = document.getElementById('analysis-report-wrap');
+        const analysisDetail = document.getElementById('analysis-detail');
+        const analysisScopeSelect = document.getElementById('analysis-scope-select');
+        let selectedAnalysisScope = analysisScopeSelect ? analysisScopeSelect.value : '5km';
+        let currentModalAnalysisState = null;
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function buildLocalKey(props, lat, lon) {
+            return [
+                props.nombreLocalVotacion || 'SIN_LOCAL',
+                props.idUbigeo || 'SIN_UBIGEO',
+                lat.toFixed(6),
+                lon.toFixed(6)
+            ].join('|');
+        }
+
+        function buildMesaPopupHtml(feature) {
+            const props = feature.properties || {};
+            const [lon, lat] = feature.geometry && feature.geometry.coordinates ? feature.geometry.coordinates : [0, 0];
+            const votosJuntos = parseInt(props.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0;
+            const votosRenovacion = parseInt(props.votos_RENOVACION_POPULAR || 0, 10) || 0;
+            const totalVotos = votosJuntos + votosRenovacion;
+            const enConteo = votosJuntos === 0 && votosRenovacion === 0;
+            const sinVecinas = props.sin_vecinas === true || props.sin_vecinas === 'true';
+            const porcentajeJuntos = totalVotos > 0 ? ((votosJuntos / totalVotos) * 100).toFixed(1) : 0;
+            const porcentajeRenovacion = totalVotos > 0 ? ((votosRenovacion / totalVotos) * 100).toFixed(1) : 0;
+
+            const resultadosHtml = enConteo
+                ? `<div style="background: #f9fafb; padding: 12px; border-radius: 3px; margin-bottom: 8px; border-left: 3px solid #9ca3af; text-align: center;">
+                     <strong style="color: #6b7280; font-size: 13px;">⏳ MESA EN CONTEO</strong><br>
+                     <span style="color: #9ca3af; font-size: 11px;">Aún no procesada</span>
+                   </div>`
+                : `<div style="background: #f5f5f5; padding: 8px; border-radius: 3px; margin-bottom: 8px;">
+                     <div style="margin-bottom: 6px;">
+                         <strong style="color: #dc2626;">🔴 JUNTOS POR EL PERÚ</strong><br>
+                         Votos: <strong>${votosJuntos}</strong> (${porcentajeJuntos}%)<br>
+                         <div style="background: #fecaca; height: 6px; width: 100%; border-radius: 3px; margin-top: 4px; overflow: hidden;">
+                             <div style="background: #dc2626; height: 100%; width: ${porcentajeJuntos}%; border-radius: 3px;"></div>
+                         </div>
+                     </div>
+                     <div>
+                         <strong style="color: #0284c7;">🔵 RENOVACIÓN POPULAR</strong><br>
+                         Votos: <strong>${votosRenovacion}</strong> (${porcentajeRenovacion}%)<br>
+                         <div style="background: #dbeafe; height: 6px; width: 100%; border-radius: 3px; margin-top: 4px; overflow: hidden;">
+                             <div style="background: #0ea5e9; height: 100%; width: ${porcentajeRenovacion}%; border-radius: 3px;"></div>
+                         </div>
+                     </div>
+                   </div>`;
+
+            return `
+                <div style="font-size: 12px; font-family: Arial, sans-serif; width: 280px;">
+                    <strong style="color: #b91c1c; font-size: 14px;">Mesa ${escapeHtml(props.mesa || 'N/A')}</strong><br>
+                    <strong>Local:</strong> ${escapeHtml(props.nombreLocalVotacion || 'N/A')}<br>
+                    <strong>UBIGEO:</strong> ${escapeHtml(props.idUbigeo || 'N/A')}<br>
+                    <strong>Distrito:</strong> ${escapeHtml(props.Distrito || 'N/A')}<br>
+                    <strong>Provincia:</strong> ${escapeHtml(props.provincia || 'N/A')}<br>
+                    <strong>Departamento:</strong> ${escapeHtml(props.Departamento || 'N/A')}<br>
+                    <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                    <strong style="display: block; margin-bottom: 6px; color: #222;">📊 Resultados de la Mesa</strong>
+                    ${resultadosHtml}
+                    <strong>Total de Votos:</strong> ${totalVotos}<br>
+                    ${sinVecinas ? `<div style="margin-top: 8px; padding: 8px; background: #fee2e2; border-left: 3px solid #dc2626; border-radius: 3px; color: #7f1d1d; font-weight: 600;">⚠️ Mesa sin vecinas con resultado</div>` : ''}
+                    <div style="margin-top: 8px;">
+                        <button class="analysis-action-btn" data-mesa="${escapeHtml(props.mesa || '')}">Analizar vecinos</button>
+                    </div>
+                    <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                    <strong>Coordenadas:</strong><br>
+                    Lat: ${lat.toFixed(6)}, Lon: ${lon.toFixed(6)}
+                </div>
+            `;
+        }
+
+        function openMesaPopup(mesaId) {
+            const mesaFeature = mesaDataIndex.get(String(mesaId));
+            if (!mesaFeature || !mesaFeature.geometry || !mesaFeature.geometry.coordinates) {
+                return;
+            }
+
+            const [lon, lat] = mesaFeature.geometry.coordinates;
+            map.flyTo([lat, lon], 17, { duration: 0.6 });
+            L.popup({ maxWidth: 320 })
+                .setLatLng([lat, lon])
+                .setContent(buildMesaPopupHtml(mesaFeature))
+                .openOn(map);
+        }
+
+        function aggregateLocales(features) {
+            const localesMap = new Map();
+
+            features.forEach(feature => {
+                if (!feature.geometry || !feature.geometry.coordinates) {
+                    return;
+                }
+
+                const [lon, lat] = feature.geometry.coordinates;
+                const props = feature.properties || {};
+                const key = buildLocalKey(props, lat, lon);
+                const mesaId = String(props.mesa || '').trim();
+                const votosJuntos = parseInt(props.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0;
+                const votosRenovacion = parseInt(props.votos_RENOVACION_POPULAR || 0, 10) || 0;
+
+                if (mesaId) {
+                    mesaDataIndex.set(mesaId, feature);
+                }
+
+                if (!localesMap.has(key)) {
+                    localesMap.set(key, {
+                        key,
+                        lat,
+                        lon,
+                        nombreLocalVotacion: props.nombreLocalVotacion || 'N/A',
+                        idUbigeo: props.idUbigeo || 'N/A',
+                        Distrito: props.Distrito || 'N/A',
+                        provincia: props.provincia || 'N/A',
+                        Departamento: props.Departamento || 'N/A',
+                        mesas: [],
+                        mesaIds: [],
+                        mesaCount: 0,
+                        mesasEnConteoCount: 0,
+                        mesasSinVecinasCount: 0,
+                        votosJuntos: 0,
+                        votosRenovacion: 0,
+                    });
+                }
+
+                const local = localesMap.get(key);
+                const enConteo = votosJuntos === 0 && votosRenovacion === 0;
+                const sinVecinas = props.sin_vecinas === true || props.sin_vecinas === 'true';
+                local.mesas.push(feature);
+                local.mesaIds.push(mesaId || 'N/A');
+                local.mesaCount += 1;
+                local.mesasEnConteoCount += enConteo ? 1 : 0;
+                local.mesasSinVecinasCount += sinVecinas ? 1 : 0;
+                local.votosJuntos += votosJuntos;
+                local.votosRenovacion += votosRenovacion;
+
+                if (mesaId) {
+                    mesaToLocalKey.set(mesaId, key);
+                }
+            });
+
+            return Array.from(localesMap.values()).sort((a, b) => b.mesaCount - a.mesaCount);
+        }
+
+        function getCircleRadius(mesaCount) {
+            return Math.max(6, Math.min(24, 5 + Math.sqrt(mesaCount) * 2.5));
+        }
+
+        function getMarkerVisualStyle(local, zoomLevel = map.getZoom()) {
+            const totalVotos = local.votosJuntos + local.votosRenovacion;
+            let fillColor;
+            let borderColor;
+
+            if (totalVotos === 0) {
+                fillColor = '#9ca3af';
+                borderColor = '#6b7280';
+            } else if (local.votosRenovacion > local.votosJuntos) {
+                fillColor = '#0ea5e9';
+                borderColor = '#0284c7';
+            } else if (local.votosJuntos > local.votosRenovacion) {
+                fillColor = '#dc2626';
+                borderColor = '#b91c1c';
+            } else {
+                fillColor = '#fcd34d';
+                borderColor = '#f59e0b';
+            }
+
+            const hasSinVecinas = local.mesasSinVecinasCount > 0;
+            const showScaledCircles = zoomLevel >= 9;
+
+            return {
+                radius: showScaledCircles ? getCircleRadius(local.mesaCount) : 2.5,
+                fillColor,
+                color: borderColor,
+                weight: showScaledCircles ? (hasSinVecinas ? 3 : 1) : 1,
+                opacity: showScaledCircles ? 0.8 : 0.9,
+                fillOpacity: showScaledCircles ? 0.7 : 0.85,
+                dashArray: showScaledCircles && hasSinVecinas ? '4, 2' : undefined
+            };
+        }
+
+        function getSeparatedMarkerLatLng(lat, lon, index, total) {
+            if (total <= 1) {
+                return [lat, lon];
+            }
+
+            const angle = (index / total) * Math.PI * 2;
+            const ring = Math.floor(index / 8) + 1;
+            const radiusMeters = 18 + (ring - 1) * 10;
+            const latOffset = (radiusMeters * Math.cos(angle)) / 111320;
+            const lonOffset = (radiusMeters * Math.sin(angle)) / (111320 * Math.cos((lat * Math.PI) / 180));
+            return [lat + latOffset, lon + lonOffset];
+        }
+
+        function refreshMarkerStyles() {
+            const zoomLevel = map.getZoom();
+            localMarkers.forEach((marker) => {
+                const local = marker.localData;
+                if (!local) {
+                    return;
+                }
+                const style = getMarkerVisualStyle(local, zoomLevel);
+                marker.setStyle({
+                    fillColor: style.fillColor,
+                    color: style.color,
+                    weight: style.weight,
+                    opacity: style.opacity,
+                    fillOpacity: style.fillOpacity,
+                    dashArray: style.dashArray
+                });
+                marker.setRadius(style.radius);
+            });
+        }
+
+        function buildMesasListHtml(mesaIds, mesasFeatures = []) {
+            const mesaMap = new Map();
+            mesasFeatures.forEach(feature => {
+                if (feature.properties) {
+                    const mesaId = String(feature.properties.mesa || '');
+                    mesaMap.set(mesaId, feature);
+                }
+            });
+
+            return mesaIds
+                .slice()
+                .sort((a, b) => a.localeCompare(b, 'es'))
+                .map(mesaId => {
+                    const feature = mesaMap.get(String(mesaId));
+                    const votosJuntos = feature ? (parseInt(feature.properties.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0) : 0;
+                    const votosRenovacion = feature ? (parseInt(feature.properties.votos_RENOVACION_POPULAR || 0, 10) || 0) : 0;
+                    const enConteo = votosJuntos === 0 && votosRenovacion === 0;
+                    const sinVecinas = feature && (feature.properties.sin_vecinas === true || feature.properties.sin_vecinas === 'true');
+                    const bgColor = enConteo ? '#e5e7eb' : '#f4f4f4';
+                    const textColor = enConteo ? '#9ca3af' : '#1f2937';
+                    const borderColor = enConteo ? '#d1d5db' : '#d1d5db';
+                    const opacity = enConteo ? '0.6' : '1';
+                    const cursor = enConteo ? 'default' : 'pointer';
+                    
+                    return `
+                        <a
+                            href="#"
+                            class="mesa-link"
+                            data-mesa="${escapeHtml(mesaId)}"
+                            style="display:inline-block; margin: 0 6px 6px 0; padding: 3px 6px; background:${bgColor}; border-radius: 10px; color:${textColor}; text-decoration:none; border:1px solid ${borderColor}; opacity:${opacity}; cursor:${cursor}; transition: all 0.2s ease;"
+                            title="${sinVecinas ? 'Mesa sin vecinas con resultado' : enConteo ? 'Mesa en conteo (aún no procesada)' : 'Click para ver detalles'}"
+                        >${escapeHtml(mesaId)}${enConteo ? ' ⏳' : ''}${sinVecinas ? ' ⚠️' : ''}</a>
+                    `;
+                })
+                .join('');
+        }
+
+        function buildLocalTooltipHtml(local) {
+            const mesaPreview = local.mesaIds.slice(0, 6).join(', ');
+            const mesaExtra = local.mesaIds.length > 6 ? ` +${local.mesaIds.length - 6}` : '';
+            return `
+                <div style="font-size: 11px; line-height: 1.4;">
+                    <strong>${escapeHtml(local.nombreLocalVotacion || 'N/A')}</strong><br>
+                    Mesas: ${escapeHtml(mesaPreview)}${escapeHtml(mesaExtra)}
+                </div>
+            `;
+        }
+
+        function formatPercent(value) {
+            if (value === null || value === undefined || Number.isNaN(Number(value))) {
+                return 'N/A';
+            }
+            return `${Number(value).toFixed(2)}%`;
+        }
+
+        function pctOverValid(votes, totalValidos) {
+            const v = Number(votes);
+            const tv = Number(totalValidos);
+            if (!Number.isFinite(v) || !Number.isFinite(tv) || tv <= 0) {
+                return null;
+            }
+            return (v / tv) * 100;
+        }
+
+        function getRowMetricsByScope(row, scope) {
+            if (scope === '10km') {
+                const neighborCount = Number(row.neighbor_count_10km ?? 0);
+                const neighborsWithResults = Number(row.neighbors_with_results_10km ?? 0);
+                const avgDiff = row.avg_diff_pct_10km;
+                let delta = row.delta_vs_10km;
+                if ((delta === null || delta === undefined || Number.isNaN(Number(delta))) && avgDiff !== null && avgDiff !== undefined) {
+                    const mesaDiff = Number(row.mesa_diff_pct);
+                    const avgDiffNum = Number(avgDiff);
+                    if (Number.isFinite(mesaDiff) && Number.isFinite(avgDiffNum)) {
+                        delta = mesaDiff - avgDiffNum;
+                    }
+                }
+                return {
+                    scopeLabel: '10km',
+                    scopeDisplay: '10 km',
+                    neighborCount,
+                    neighborsWithResults,
+                    avgDiff,
+                    delta,
+                    avgJuntos: row.avg_votos_juntos_10km,
+                    avgRenov: row.avg_votos_renovacion_10km,
+                    hasData: Number.isFinite(Number(delta)) && neighborsWithResults > 0,
+                };
+            }
+
+            return {
+                scopeLabel: row.analysis_scope_tag === '10km_fallback' ? '10km' : '5km',
+                scopeDisplay: row.analysis_scope_tag === '10km_fallback' ? '10 km (fallback)' : '5 km',
+                neighborCount: Number(row.effective_neighbor_count ?? 0),
+                neighborsWithResults: Number(row.effective_neighbors_with_results ?? 0),
+                avgDiff: row.effective_avg_diff_pct,
+                delta: row.effective_delta,
+                avgJuntos: row.effective_avg_votos_juntos,
+                avgRenov: row.effective_avg_votos_renovacion,
+                hasData: Number.isFinite(Number(row.effective_delta)) && Number(row.effective_neighbors_with_results ?? 0) > 0,
+            };
+        }
+
+        function renderAnalysisTable() {
+            if (!mesaAnalysisData.length) {
+                analysisTableWrap.innerHTML = '<div class="analysis-empty">No hay datos de analisis. Ejecuta analisis_vecindad_mesas.py.</div>';
+                return;
+            }
+
+            const query = (analysisSearchInput.value || '').trim().toLowerCase();
+            const behavior = analysisBehaviorFilter.value;
+            let filtered = mesaAnalysisData;
+
+            if (query) {
+                filtered = filtered.filter(row => {
+                    const haystack = [
+                        row.mesa,
+                        row.nombre_local,
+                        row.ubigeo,
+                        row.distrito,
+                        row.provincia,
+                        row.departamento,
+                    ].join(' ').toLowerCase();
+                    return haystack.includes(query);
+                });
+            }
+
+            if (behavior) {
+                filtered = filtered.filter(row => row.comportamiento === behavior);
+            }
+
+            const distintos = filtered.filter(row => row.comportamiento === 'distinto').length;
+            analysisSummary.textContent = `Mostrando ${Math.min(filtered.length, MAX_ANALYSIS_ROWS)} de ${filtered.length} mesas filtradas | Distintas: ${distintos}`;
+
+            if (!filtered.length) {
+                analysisTableWrap.innerHTML = '<div class="analysis-empty">No hay mesas que coincidan con el filtro.</div>';
+                return;
+            }
+
+            const rowsHtml = filtered
+                .slice(0, MAX_ANALYSIS_ROWS)
+                .map(row => {
+                    const badgeClass = row.comportamiento === 'distinto' ? 'distinto' : 'similar';
+                    const effectiveDelta = row.effective_delta;
+                    const effectiveStyle = effectiveDelta !== null && Math.abs(effectiveDelta) >= 20 ? 'color:#b91c1c;font-weight:700;' : 'color:#374151;';
+                    const scopeLabel = row.analysis_scope_tag === '10km_fallback' ? '10 km fallback' : row.analysis_scope_tag === '5km' ? '5 km' : 'Sin base';
+                    const pctJuntosMesa = pctOverValid(row.votos_juntos, row.total_votos_validos);
+                    const pctRenovMesa = pctOverValid(row.votos_renovacion, row.total_votos_validos);
+
+                    return `
+                        <tr>
+                            <td><a href="#" class="analysis-mesa-link" data-mesa="${escapeHtml(row.mesa)}">${escapeHtml(row.mesa)}</a></td>
+                            <td>${escapeHtml(row.nombre_local || 'N/A')}</td>
+                            <td>${escapeHtml(row.ubigeo || 'N/A')}</td>
+                            <td>${formatPercent(pctJuntosMesa)}</td>
+                            <td>${formatPercent(pctRenovMesa)}</td>
+                            <td>${formatPercent(row.mesa_diff_pct)}</td>
+                            <td>${escapeHtml(scopeLabel)}</td>
+                            <td>${formatPercent(row.effective_avg_diff_pct)} (${row.effective_neighbor_count ?? 0})</td>
+                            <td style="${effectiveStyle}">${formatPercent(row.effective_delta)}</td>
+                            <td><span class="analysis-badge ${badgeClass}">${escapeHtml(row.comportamiento)}</span></td>
+                            <td><button class="analysis-action-btn" data-mesa="${escapeHtml(row.mesa)}">Analisis por area</button></td>
+                        </tr>
+                    `;
+                })
+                .join('');
+
+            analysisTableWrap.innerHTML = `
+                <table class="analysis-table">
+                    <thead>
+                        <tr>
+                            <th>Mesa</th>
+                            <th>Local</th>
+                            <th>UBIGEO</th>
+                            <th>% Juntos</th>
+                            <th>% Renovacion</th>
+                            <th>Margen Mesa</th>
+                            <th>Ambito</th>
+                            <th>Margen Prom. aplicado</th>
+                            <th>Delta de margen</th>
+                            <th>Estado</th>
+                            <th>Accion</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            `;
+        }
+
+        function renderReportView() {
+            if (!mesaAnalysisData.length) {
+                analysisReportWrap.innerHTML = '<div class="analysis-empty">No hay datos de analisis disponibles.</div>';
+                analysisDistinctKpi.classList.remove('is-distinct');
+                analysisDistinctPct.textContent = '0.00%';
+                analysisDistinctCount.textContent = '0 mesas';
+                analysisDistinctVotes.textContent = '0 votos';
+                analysisDistinctSplit.textContent = 'Juntos: 0 votos | Renovación: 0 votos';
+                return;
+            }
+
+            const rowsWithMetrics = mesaAnalysisData
+                .map(row => ({ row, metrics: getRowMetricsByScope(row, selectedAnalysisScope) }))
+                .filter(item => item.metrics.hasData);
+
+            // Sort by absolute delta descending
+            rowsWithMetrics.sort((a, b) => Math.abs(Number(b.metrics.delta)) - Math.abs(Number(a.metrics.delta)));
+
+            const distinctRows = rowsWithMetrics.filter(item => Math.abs(Number(item.metrics.delta || 0)) > 50);
+            const distintos = distinctRows.length;
+            const pctDistintos = rowsWithMetrics.length ? (distintos / rowsWithMetrics.length) * 100 : 0;
+            const votosDistintos = distinctRows.reduce((acc, item) => acc + Number(item.row.total_votos_validos || 0), 0);
+            const votosDistintosJuntos = distinctRows
+                .filter(item => Number(item.metrics.delta || 0) > 0)
+                .reduce((acc, item) => acc + Number(item.row.total_votos_validos || 0), 0);
+            const votosDistintosRenov = distinctRows
+                .filter(item => Number(item.metrics.delta || 0) < 0)
+                .reduce((acc, item) => acc + Number(item.row.total_votos_validos || 0), 0);
+
+            const scopeSummaryLabel = selectedAnalysisScope === '10km' ? '10 km' : '5 km (con fallback a 10 km)';
+            analysisSummary.textContent = `Reporte (${scopeSummaryLabel}): ${rowsWithMetrics.length} mesas con vecinas | Distintas (>50%): ${distintos}`;
+            analysisDistinctKpi.classList.toggle('is-distinct', pctDistintos > 0);
+            analysisDistinctPct.textContent = `${pctDistintos.toFixed(2)}%`;
+            analysisDistinctCount.textContent = `${distintos.toLocaleString('es-PE')} mesas`;
+            analysisDistinctVotes.textContent = `${votosDistintos.toLocaleString('es-PE')} votos`;
+            analysisDistinctSplit.textContent = `Juntos: ${votosDistintosJuntos.toLocaleString('es-PE')} votos | Renovación: ${votosDistintosRenov.toLocaleString('es-PE')} votos`;
+
+            if (!rowsWithMetrics.length) {
+                analysisReportWrap.innerHTML = '<div class="analysis-empty">Sin mesas con datos de vecinas para reportar.</div>';
+                return;
+            }
+
+            const MAX_REPORT = 5000;
+            const rowsHtml = rowsWithMetrics.slice(0, MAX_REPORT).map((item, idx) => {
+                const row = item.row;
+                const metrics = item.metrics;
+                const delta = Number(metrics.delta);
+                const absDelta = Math.abs(delta);
+                const pctJuntos = pctOverValid(row.votos_juntos, row.total_votos_validos);
+                const pctRenov = pctOverValid(row.votos_renovacion, row.total_votos_validos);
+                const scopeLabel = metrics.scopeLabel;
+                const isDistinct = absDelta > 50;
+                let badgeClass = 'similar';
+                let badgeLabel = 'similar';
+                let deltaClass = 'delta-normal';
+
+                // Distinct threshold (|delta| > 50):
+                // - red if favors Juntos (delta > 0)
+                // - light blue if favors Renovacion (delta < 0)
+                // Non-distinct remains black.
+                const barPct = Math.min(100, absDelta * 2);
+                let barColor = '#111111';
+                if (isDistinct && delta > 0) {
+                    badgeClass = 'distinto-juntos';
+                    badgeLabel = 'distinto (Juntos)';
+                    deltaClass = 'delta-distinct-juntos';
+                    barColor = '#b91c1c';
+                } else if (isDistinct && delta < 0) {
+                    badgeClass = 'distinto-renov';
+                    badgeLabel = 'distinto (Renov.)';
+                    deltaClass = 'delta-distinct-renov';
+                    barColor = '#0284c7';
+                }
+
+                // Direction arrow
+                const arrow = delta > 0 ? '▲' : delta < 0 ? '▼' : '=';
+                const arrowTitle = delta > 0 ? 'Mesa favorece mas a Juntos que sus vecinas' : delta < 0 ? 'Mesa favorece mas a Renovacion que sus vecinas' : 'Igual que vecinas';
+                const arrowColor = delta > 0 ? '#b91c1c' : delta < 0 ? '#0284c7' : '#111111';
+
+                return `
+                    <tr>
+                        <td class="report-rank">#${idx + 1}</td>
+                        <td><a href="#" class="analysis-mesa-link" data-mesa="${escapeHtml(row.mesa)}">${escapeHtml(row.mesa)}</a></td>
+                        <td class="${deltaClass}">
+                            <span title="${arrowTitle}" style="color:${arrowColor};font-weight:800;">${arrow}</span> ${formatPercent(delta)}
+                            <div class="delta-bar-bg"><div class="delta-bar-fill" style="width:${barPct}%;background:${barColor};"></div></div>
+                        </td>
+                        <td style="max-width:160px; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(row.nombre_local || '')}">${escapeHtml((row.nombre_local || 'N/A').substring(0, 28))}</td>
+                        <td>${escapeHtml(row.distrito || row.ubigeo || 'N/A')}</td>
+                        <td>${formatPercent(pctJuntos)}</td>
+                        <td>${formatPercent(pctRenov)}</td>
+                        <td>${formatPercent(row.mesa_diff_pct)}</td>
+                        <td>${formatPercent(metrics.avgDiff)}<br><span style="color:#9ca3af;font-size:10px;">(${metrics.neighborCount ?? 0} vec, ${scopeLabel})</span></td>
+                        <td><span class="analysis-badge ${badgeClass}">${escapeHtml(badgeLabel)}</span></td>
+                        <td><button class="analysis-action-btn" data-mesa="${escapeHtml(row.mesa)}">Ver area</button></td>
+                    </tr>
+                `;
+            }).join('');
+
+            analysisReportWrap.innerHTML = `
+                <table class="report-table">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Mesa</th>
+                            <th>Delta ↕ (diferencia vs vecinas)</th>
+                            <th>Local</th>
+                            <th>Distrito</th>
+                            <th>% Juntos</th>
+                            <th>% Renov.</th>
+                            <th>Margen mesa</th>
+                            <th>Prom. vecinas</th>
+                            <th>Estado</th>
+                            <th>Accion</th>
+                        </tr>
+                    </thead>
+                    <tbody>${rowsHtml}</tbody>
+                </table>
+            `;
+        }
+
+        function formatVote(value) {
+            if (value === null || value === undefined || Number.isNaN(Number(value))) {
+                return 'N/A';
+            }
+            return Number(value).toFixed(2);
+        }
+
+        function renderUnifiedNeighborsTable(vecinos5, vecinos10, scopeTag) {
+            const all = [];
+            const byKey = new Map();
+
+            const useOnly5km = scopeTag === '5km';
+            const baseRows = useOnly5km ? vecinos5 : vecinos10;
+            const baseRange = useOnly5km ? '0-5 km' : '>5 y <=10 km';
+
+            baseRows.forEach((r) => {
+                const key = `${r.mesa_vecina || ''}|${Number(r.distancia_km || 0).toFixed(6)}`;
+                if (byKey.has(key)) {
+                    return;
+                }
+                const row = {
+                    ...r,
+                    range: baseRange,
+                    applied: true,
+                };
+                byKey.set(key, row);
+                all.push(row);
+            });
+
+            all.sort((a, b) => Number(a.distancia_km || 0) - Number(b.distancia_km || 0));
+            const topRows = all.slice(0, 300);
+            const body = topRows.map(r => `
+                <tr>
+                    <td>${escapeHtml(r.mesa_vecina || 'N/A')}</td>
+                    <td>${Number(r.distancia_km || 0).toFixed(3)}</td>
+                    <td>${escapeHtml(r.range || 'N/A')}</td>
+                    <td>${r.applied ? 'Si' : 'No'}</td>
+                    <td>${escapeHtml(r.nombre_local || 'N/A')}</td>
+                    <td>${escapeHtml(r.ubigeo || 'N/A')}</td>
+                    <td>${r.lat ?? 'N/A'}</td>
+                    <td>${r.lon ?? 'N/A'}</td>
+                    <td>${r.votos_juntos ?? 'N/A'}</td>
+                    <td>${r.votos_renovacion ?? 'N/A'}</td>
+                    <td>${r.total_votos_validos ?? 'N/A'}</td>
+                    <td>${formatPercent(pctOverValid(r.votos_juntos, r.total_votos_validos))}</td>
+                    <td>${formatPercent(pctOverValid(r.votos_renovacion, r.total_votos_validos))}</td>
+                    <td>${formatPercent(r.mesa_diff_pct)}</td>
+                </tr>
+            `).join('');
+
+            return `
+                <div class="analysis-detail-block">
+                    <table class="analysis-detail-table">
+                        <thead>
+                            <tr>
+                                <th colspan="14">Vecinas unificadas (mostrando ${topRows.length} de ${all.length})</th>
+                            </tr>
+                            <tr>
+                                <th>Mesa vecina</th>
+                                <th>Dist km</th>
+                                <th>Rango</th>
+                                <th>Aplicada</th>
+                                <th>Local</th>
+                                <th>UBIGEO</th>
+                                <th>Lat</th>
+                                <th>Lon</th>
+                                <th>Votos Juntos</th>
+                                <th>Votos Renov.</th>
+                                <th>Validos</th>
+                                <th>% Juntos</th>
+                                <th>% Renov.</th>
+                                <th>Dif %</th>
+                            </tr>
+                        </thead>
+                        <tbody>${body || '<tr><td colspan="14">Sin vecinas</td></tr>'}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function getValidNeighbors(rows) {
+            return (rows || []).filter(v => Number(v.total_votos_validos || 0) > 0);
+        }
+
+        function getModalScopeData(scope, vecinos5, vecinos10) {
+            console.log(`[getModalScopeData] scope=${scope}, vecinos5=${vecinos5 ? vecinos5.length : 0}, vecinos10=${vecinos10 ? vecinos10.length : 0}`);
+            
+            const raw5 = Array.isArray(vecinos5) ? vecinos5 : [];
+            const raw10 = Array.isArray(vecinos10) ? vecinos10 : [];
+            const valid5 = getValidNeighbors(raw5);
+            const valid10 = getValidNeighbors(raw10);
+
+            console.log(`[getModalScopeData] valid5=${valid5.length}, valid10=${valid10.length}`);
+
+            if (scope === '10km') {
+                return {
+                    appliedRaw: raw10,
+                    appliedValid: valid10,
+                    scopeTitle: '10 km',
+                    fallbackUsed: false,
+                    radiusKm: 10,
+                };
+            }
+
+            if (valid5.length > 0) {
+                return {
+                    appliedRaw: raw5,
+                    appliedValid: valid5,
+                    scopeTitle: '5 km',
+                    fallbackUsed: false,
+                    radiusKm: 5,
+                };
+            }
+
+            return {
+                appliedRaw: raw10,
+                appliedValid: valid10,
+                scopeTitle: '5 km (fallback a 10 km)',
+                fallbackUsed: true,
+                radiusKm: 10,
+            };
+        }
+
+        function renderAnalysisModalFromState() {
+            if (!currentModalAnalysisState) {
+        console.log('[renderAnalysisModalFromState] No hay state, saliendo');
+        return;
+    }
+
+    const { mesaId, summary, vecinos5, vecinos10 } = currentModalAnalysisState;
+    const modalScopeSelect = document.getElementById('modal-scope-select');
+    const selectedScope = modalScopeSelect && modalScopeSelect.value === '10km' ? '10km' : '5km';
+    
+    console.log(`[renderAnalysisModalFromState] Iniciando. Scope seleccionado: ${selectedScope}, vecinos5: ${vecinos5.length}, vecinos10: ${vecinos10.length}`);
+    
+    const scopeData = getModalScopeData(selectedScope, vecinos5, vecinos10);
+    const appliedRaw = scopeData.appliedRaw;
+    const appliedValid = scopeData.appliedValid;
+
+    console.log(`[renderAnalysisModalFromState] Scope aplicado: ${scopeData.scopeTitle}, raw: ${appliedRaw.length}, valid: ${appliedValid.length}, fallback: ${scopeData.fallbackUsed}`);
+            document.getElementById('modal-header-title').textContent = `Mesa ${escapeHtml(mesaId)} - Análisis Detallado`;
+
+            // Calculate percentages for mesa
+            const mesaJuntosRatio = Number(summary.votos_juntos || 0) / (Number(summary.total_votos_validos || 0) || 1);
+            const mesaRenovRatio = Number(summary.votos_renovacion || 0) / (Number(summary.total_votos_validos || 0) || 1);
+            const mesaJuntosPct = mesaJuntosRatio * 100;
+            const mesaRenovPct = mesaRenovRatio * 100;
+            const mesaDiff = mesaJuntosPct - mesaRenovPct;
+
+            // Calculate average for applied neighbors
+            let avgJuntosPct = 0;
+            let avgRenovPct = 0;
+            let neighborCount = 0;
+            for (const v of appliedValid) {
+                avgJuntosPct += (Number(v.votos_juntos || 0) / Number(v.total_votos_validos || 1)) * 100;
+                avgRenovPct += (Number(v.votos_renovacion || 0) / Number(v.total_votos_validos || 1)) * 100;
+                neighborCount += 1;
+            }
+            if (neighborCount > 0) {
+                avgJuntosPct /= neighborCount;
+                avgRenovPct /= neighborCount;
+            }
+            const avgDiff = avgJuntosPct - avgRenovPct;
+            const distanceDiff = Math.abs(mesaDiff - avgDiff);
+
+            // Fill left column (Mesa data)
+            document.getElementById('modal-mesa-juntos').textContent = (summary.votos_juntos ?? '-') + ' (' + mesaJuntosPct.toFixed(2) + '%)';
+            document.getElementById('modal-mesa-renov').textContent = (summary.votos_renovacion ?? '-') + ' (' + mesaRenovPct.toFixed(2) + '%)';
+            document.getElementById('modal-mesa-validos').textContent = summary.total_votos_validos ?? '-';
+            document.getElementById('modal-mesa-diff').textContent = mesaDiff.toFixed(2) + '%';
+
+            // Fill right column (Neighbors average)
+            document.getElementById('modal-neighbor-scope-title').textContent = `📍 Promedio Vecinas (${scopeData.scopeTitle})`;
+            document.getElementById('modal-avg-juntos').textContent = avgJuntosPct.toFixed(2) + '%';
+            document.getElementById('modal-avg-renov').textContent = avgRenovPct.toFixed(2) + '%';
+            document.getElementById('modal-avg-diff').textContent = avgDiff.toFixed(2) + '%';
+            document.getElementById('modal-neighbor-total').textContent = appliedRaw.length;
+            document.getElementById('modal-neighbor-count').textContent = neighborCount;
+
+            // Fill summary
+            document.getElementById('modal-summary-distance').textContent = distanceDiff.toFixed(2) + '%';
+            const scopeInfo = scopeData.fallbackUsed
+                ? 'Ámbito aplicado: 5 km sin datos, se aplicó fallback a 10 km.'
+                : `Ámbito aplicado: ${scopeData.scopeTitle}.`;
+            document.getElementById('modal-summary-scope-info').textContent = scopeInfo;
+
+            // Fill neighbors list
+            const neighborsList = document.getElementById('modal-neighbors-list');
+            const neighborsToggle = document.getElementById('modal-neighbors-toggle');
+            neighborsList.innerHTML = '';
+            neighborsToggle.classList.remove('collapsed');
+
+            for (const vecina of appliedValid) {
+                const vecinaJuntosPct = (Number(vecina.votos_juntos || 0) / Number(vecina.total_votos_validos || 1)) * 100;
+                const vecinaRenovPct = (Number(vecina.votos_renovacion || 0) / Number(vecina.total_votos_validos || 1)) * 100;
+                const vecinaDiff = vecinaJuntosPct - vecinaRenovPct;
+                const vecinaWinnerClass = Number(vecina.votos_juntos || 0) > Number(vecina.votos_renovacion || 0)
+                    ? 'winner-juntos'
+                    : Number(vecina.votos_renovacion || 0) > Number(vecina.votos_juntos || 0)
+                        ? 'winner-renov'
+                        : 'winner-empate';
+                const vecinaWinnerLabel = vecinaWinnerClass === 'winner-juntos'
+                    ? 'Juntos'
+                    : vecinaWinnerClass === 'winner-renov'
+                        ? 'Renovación'
+                        : 'Empate';
+
+                const row = document.createElement('div');
+                row.className = `neighbor-row ${vecinaWinnerClass}`;
+                row.innerHTML = `
+                    <div class="neighbor-row-header">
+                        <span class="neighbor-row-mesa-id">
+                            Mesa ${escapeHtml(String(vecina.mesa_vecina))}
+                            <span class="neighbor-winner-chip ${vecinaWinnerClass === 'winner-juntos' ? 'juntos' : vecinaWinnerClass === 'winner-renov' ? 'renov' : 'empate'}">${escapeHtml(vecinaWinnerLabel)}</span>
+                        </span>
+                        <span class="neighbor-row-distance">${Number(vecina.distancia_km || 0).toFixed(2)} km</span>
+                    </div>
+                    <div class="neighbor-winner-banner ${vecinaWinnerClass === 'winner-juntos' ? 'juntos' : vecinaWinnerClass === 'winner-renov' ? 'renov' : 'empate'}">Gana ${escapeHtml(vecinaWinnerLabel)}</div>
+                    <div class="neighbor-row-data">
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">Juntos:</span>
+                            <span class="neighbor-data-value">${vecina.votos_juntos}</span>
+                        </div>
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">Renovación:</span>
+                            <span class="neighbor-data-value">${vecina.votos_renovacion}</span>
+                        </div>
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">Válidos:</span>
+                            <span class="neighbor-data-value">${vecina.total_votos_validos}</span>
+                        </div>
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">% Juntos:</span>
+                            <span class="neighbor-data-value">${vecinaJuntosPct.toFixed(2)}%</span>
+                        </div>
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">% Renov:</span>
+                            <span class="neighbor-data-value">${vecinaRenovPct.toFixed(2)}%</span>
+                        </div>
+                        <div class="neighbor-data-item">
+                            <span class="neighbor-data-label">Diferencia:</span>
+                            <span class="neighbor-data-value">${vecinaDiff.toFixed(2)}%</span>
+                        </div>
+                    </div>
+                `;
+                neighborsList.appendChild(row);
+            }
+
+            if (!appliedValid.length) {
+                neighborsList.innerHTML = '<div class="analysis-empty" style="padding:10px;">Sin vecinas con resultado para el ámbito seleccionado.</div>';
+            }
+
+            initAnalysisModal(summary, appliedValid, scopeData.radiusKm, scopeData.scopeTitle);
+
+            // Setup change listener for modal scope selector (only once on first render)
+            if (modalScopeSelect && !window.modalScopeListenerAttached) {
+                modalScopeSelect.addEventListener('change', () => {
+                    console.log('[Modal Scope] Cambio detectado, llamando renderAnalysisModalFromState()...');
+                    renderAnalysisModalFromState();
+                });
+                window.modalScopeListenerAttached = true;
+                console.log('[Modal Scope] Listener attached successfully');
+            }
+        }
+
+        function renderAnalysisModalLoading(mesaId) {
+            const idText = mesaId ? `Mesa ${escapeHtml(mesaId)}` : 'Mesa';
+            document.getElementById('modal-header-title').textContent = `${idText} - Cargando análisis...`;
+            document.getElementById('modal-mesa-juntos').textContent = '...';
+            document.getElementById('modal-mesa-renov').textContent = '...';
+            document.getElementById('modal-mesa-validos').textContent = '...';
+            document.getElementById('modal-mesa-diff').textContent = '...';
+            document.getElementById('modal-neighbor-scope-title').textContent = '📍 Promedio Vecinas (...)';
+            document.getElementById('modal-neighbor-total').textContent = '...';
+            document.getElementById('modal-avg-juntos').textContent = '...';
+            document.getElementById('modal-avg-renov').textContent = '...';
+            document.getElementById('modal-avg-diff').textContent = '...';
+            document.getElementById('modal-neighbor-count').textContent = '...';
+            document.getElementById('modal-summary-distance').textContent = '...';
+            document.getElementById('modal-summary-scope-info').textContent = 'Consultando datos de vecinas...';
+            document.getElementById('modal-neighbors-list').innerHTML = `
+                <div class="modal-loading-box">
+                    <span class="modal-loading-spinner"></span>
+                    <span>Cargando detalle de vecinas...</span>
+                </div>
+            `;
+            document.getElementById('modal-map-container').innerHTML = `
+                <div class="modal-loading-box">
+                    <span class="modal-loading-spinner"></span>
+                    <span>Cargando mapa...</span>
+                </div>
+            `;
+        }
+
+        function setAnalysisActionButtonLoading(button, isLoading) {
+            if (!button) {
+                return;
+            }
+            button.classList.toggle('is-loading', !!isLoading);
+            if (isLoading) {
+                button.dataset.originalLabel = button.textContent || 'Ver area';
+                button.textContent = 'Cargando';
+            } else {
+                const original = button.dataset.originalLabel || 'Ver area';
+                button.textContent = original;
+                delete button.dataset.originalLabel;
+            }
+        }
+
+        async function showAreaAnalysis(mesaId) {
+            analysisDetail.style.display = 'block';
+            analysisDetail.innerHTML = `<div class="analysis-empty">Cargando analisis por area para mesa ${escapeHtml(mesaId)}...</div>`;
+
+            try {
+                const response = await fetch(`/api/analisis?mesa=${encodeURIComponent(mesaId)}`);
+                const payload = await response.json();
+                if (!response.ok) {
+                    throw new Error(payload.error || 'No se pudo cargar el analisis de area');
+                }
+
+                const s = payload.summary || {};
+                const vecinos5 = Array.isArray(payload.vecinos_5km) ? payload.vecinos_5km : [];
+                const vecinos10 = Array.isArray(payload.vecinos_10km) ? payload.vecinos_10km : [];
+                const scopeLabel = s.analysis_scope_tag === '10km_fallback' ? '10 km fallback' : s.analysis_scope_tag === '5km' ? '5 km' : 'Sin base';
+                const noNeighbors = vecinos5.length === 0 && vecinos10.length === 0;
+                const pctJuntosMesa = pctOverValid(s.votos_juntos, s.total_votos_validos);
+                const pctRenovMesa = pctOverValid(s.votos_renovacion, s.total_votos_validos);
+
+                analysisDetail.innerHTML = `
+                    <h4>Mesa ${escapeHtml(payload.mesa)} - Analisis por area</h4>
+                    <div class="analysis-detail-block" style="margin-bottom:8px;">
+                        <div style="font-weight:700; color:#111827; margin-bottom:6px;">1) Datos de la mesa</div>
+                        <div class="analysis-detail-grid">
+                            <div><strong>Local:</strong> ${escapeHtml(s.nombre_local || 'N/A')}</div>
+                            <div><strong>UBIGEO:</strong> ${escapeHtml(s.ubigeo || 'N/A')}</div>
+                            <div><strong>Votos Juntos:</strong> ${s.votos_juntos ?? 'N/A'}</div>
+                            <div><strong>Votos Renovacion:</strong> ${s.votos_renovacion ?? 'N/A'}</div>
+                            <div><strong>Votos validos:</strong> ${s.total_votos_validos ?? 'N/A'}</div>
+                            <div><strong>% Juntos (sobre validos):</strong> ${formatPercent(pctJuntosMesa)}</div>
+                            <div><strong>% Renovacion (sobre validos):</strong> ${formatPercent(pctRenovMesa)}</div>
+                        </div>
+                    </div>
+                    <div class="analysis-detail-block" style="margin-bottom:8px;">
+                        <div style="font-weight:700; color:#111827; margin-bottom:6px;">2) Datos del conjunto de vecinas aplicadas</div>
+                        <div class="analysis-detail-grid">
+                            <div><strong>Ambito aplicado:</strong> ${escapeHtml(scopeLabel)}</div>
+                            <div><strong>Vecinas aplicadas:</strong> ${s.effective_neighbor_count ?? 0} (con resultado: ${s.effective_neighbors_with_results ?? 0})</div>
+                            <div><strong>Prom. % Juntos aplicado:</strong> ${formatPercent(s.effective_avg_votos_juntos)}</div>
+                            <div><strong>Prom. % Renovacion aplicado:</strong> ${formatPercent(s.effective_avg_votos_renovacion)}</div>
+                            <div><strong>Margen promedio aplicado:</strong> ${formatPercent(s.effective_avg_diff_pct)}</div>
+                            <div><strong>Vecinas 5 km:</strong> ${s.neighbor_count_5km ?? 0} (con resultado: ${s.neighbors_with_results_5km ?? 0})</div>
+                            <div><strong>Vecinas 10 km:</strong> ${s.neighbor_count_10km ?? 0} (con resultado: ${s.neighbors_with_results_10km ?? 0})</div>
+                        </div>
+                    </div>
+                    <div class="analysis-detail-block" style="margin-bottom:8px;">
+                        <div style="font-weight:700; color:#111827; margin-bottom:6px;">3) Comparacion mesa vs entorno</div>
+                        <div class="analysis-detail-grid">
+                            <div><strong>Delta de margen:</strong> ${formatPercent(s.effective_delta)}</div>
+                            <div><strong>Formula:</strong> margen mesa - margen promedio aplicado</div>
+                        </div>
+                    </div>
+                    ${noNeighbors
+                        ? '<div class="analysis-empty" style="margin-top:8px;">Sin vecinas con resultado en 5 km ni en 10 km.</div>'
+                        : renderUnifiedNeighborsTable(vecinos5, vecinos10, s.analysis_scope_tag)
+                    }
+                `;
+            } catch (error) {
+                analysisDetail.innerHTML = `<div class="analysis-empty">${escapeHtml(error.message)}</div>`;
+            }
+        }
+
+        async function loadMesaAnalysis() {
+            try {
+                const response = await fetch('mesa_analisis.json?v=202605110');
+                if (!response.ok) {
+                    throw new Error('No existe mesa_analisis.json');
+                }
+
+                const payload = await response.json();
+                mesaAnalysisData = Array.isArray(payload.rows) ? payload.rows : [];
+                renderReportView();
+            } catch (error) {
+                analysisSummary.textContent = 'Analisis no disponible';
+                analysisReportWrap.innerHTML = `<div class="analysis-empty">${escapeHtml(error.message)}. Ejecuta analisis_vecindad_mesas.py para generar la base local.</div>`;
+            }
+        }
+
+        // Cargar datos GeoJSON
+        async function loadData() {
+            mesaList.innerHTML = '<div class="loading"><div class="spinner"></div>Cargando datos...</div>';
+            try {
+                const response = await fetch('mesas_900k_georef.geojson?v=202605106');
+                if (!response.ok) throw new Error('No se pudo cargar el archivo GeoJSON');
+                const geojson = await response.json();
+                
+                mesasData = geojson.features;
+                mesaToLocalKey = new Map();
+                mesaDataIndex = new Map();
+                localesData = aggregateLocales(mesasData);
+                updateStats();
+                renderMarkers();
+                updateMesaList();
+                await loadMesaAnalysis();
+                
+            } catch (error) {
+                mesaList.innerHTML = `<div class="no-results">Error al cargar datos: ${error.message}</div>`;
+            }
+        }
+
+        // Actualizar estadísticas
+        function updateStats() {
+            const mesasContabilizadas = mesasData.filter(feature => {
+                const props = feature.properties || {};
+                const votosJuntos = parseInt(props.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0;
+                const votosRenovacion = parseInt(props.votos_RENOVACION_POPULAR || 0, 10) || 0;
+                return votosJuntos > 0 || votosRenovacion > 0;
+            }).length;
+            const mesasSinContabilizar = mesasData.length - mesasContabilizadas;
+            
+            document.getElementById('total-mesas').textContent = mesasData.length;
+            document.getElementById('total-locales').textContent = localesData.length;
+            document.getElementById('mesas-contabilizadas').textContent = mesasContabilizadas;
+            document.getElementById('mesas-sin-contabilizar').textContent = mesasSinContabilizar;
+            updateLegendCounts();
+        }
+
+        function updateLegendCounts() {
+            let juntos = 0;
+            let renov = 0;
+            let empate = 0;
+            let conteo = 0;
+
+            mesasData.forEach(feature => {
+                const props = feature.properties || {};
+                const votosJuntos = parseInt(props.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0;
+                const votosRenovacion = parseInt(props.votos_RENOVACION_POPULAR || 0, 10) || 0;
+
+                if (votosJuntos === 0 && votosRenovacion === 0) {
+                    conteo += 1;
+                } else if (votosJuntos > votosRenovacion) {
+                    juntos += 1;
+                } else if (votosRenovacion > votosJuntos) {
+                    renov += 1;
+                } else {
+                    empate += 1;
+                }
+            });
+
+            const juntosEl = document.getElementById('legend-count-juntos');
+            const renovEl = document.getElementById('legend-count-renov');
+            const empateEl = document.getElementById('legend-count-empate');
+            const conteoEl = document.getElementById('legend-count-conteo');
+
+            if (juntosEl) juntosEl.textContent = juntos.toLocaleString('es-PE');
+            if (renovEl) renovEl.textContent = renov.toLocaleString('es-PE');
+            if (empateEl) empateEl.textContent = empate.toLocaleString('es-PE');
+            if (conteoEl) conteoEl.textContent = conteo.toLocaleString('es-PE');
+        }
+
+        // Listar mesas en conteo
+        function listMesasEnConteo() {
+            const mesasEnConteo = mesasData.filter(feature => {
+                const props = feature.properties || {};
+                const votosJuntos = parseInt(props.votos_JUNTOS_POR_EL_PERU || 0, 10) || 0;
+                const votosRenovacion = parseInt(props.votos_RENOVACION_POPULAR || 0, 10) || 0;
+                return votosJuntos === 0 && votosRenovacion === 0;
+            }).sort((a, b) => {
+                const mesaA = String(a.properties.mesa || '').padStart(6, '0');
+                const mesaB = String(b.properties.mesa || '').padStart(6, '0');
+                return mesaA.localeCompare(mesaB);
+            });
+
+            if (mesasEnConteo.length === 0) {
+                mesaList.innerHTML = '<div class="no-results">No hay mesas en conteo</div>';
+                return;
+            }
+
+            mesaList.innerHTML = `
+                <div style="background: #f9fafb; border: 2px solid #9ca3af; padding: 12px; border-radius: 4px; margin-bottom: 15px;">
+                    <div style="font-weight: bold; color: #6b7280; margin-bottom: 10px;">⏳ Mesas en Conteo (${mesasEnConteo.length})</div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 6px;">
+                        ${mesasEnConteo.map(feature => `
+                            <div style="background: #e5e7eb; padding: 6px 10px; border-radius: 6px; font-size: 12px; color: #4b5563; border: 1px solid #d1d5db;">
+                                ${escapeHtml(feature.properties.mesa)}
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>
+            ` + mesasEnConteo.map(feature => {
+                const props = feature.properties || {};
+                return `
+                    <div class="mesa-info" style="opacity: 0.7; cursor: default;" title="Mesa en conteo - aún no procesada">
+                        <div class="mesa-mesa">⏳ Mesa ${escapeHtml(props.mesa)}</div>
+                        <div class="mesa-local">Local: ${escapeHtml(props.nombreLocalVotacion || 'N/A')}</div>
+                        <div class="mesa-ubigeo">UBIGEO: ${escapeHtml(props.idUbigeo)}</div>
+                        <div style="font-size: 10px; color: #999; margin-top: 4px;">Estado: En conteo (0/0 votos)</div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Renderizar marcadores
+        function renderMarkers() {
+            localMarkers.forEach(marker => map.removeLayer(marker));
+            localMarkers = [];
+            localMarkerIndex = new Map();
+
+            const localGroups = new Map();
+            localesData.forEach(local => {
+                const key = `${Number(local.lat).toFixed(6)}|${Number(local.lon).toFixed(6)}`;
+                if (!localGroups.has(key)) {
+                    localGroups.set(key, []);
+                }
+                localGroups.get(key).push(local);
+            });
+
+            localesData.forEach(local => {
+                const totalVotos = local.votosJuntos + local.votosRenovacion;
+                const porcentajeJuntos = totalVotos > 0 ? ((local.votosJuntos / totalVotos) * 100).toFixed(1) : 0;
+                const porcentajeRenovacion = totalVotos > 0 ? ((local.votosRenovacion / totalVotos) * 100).toFixed(1) : 0;
+                const style = getMarkerVisualStyle(local, map.getZoom());
+                const groupKey = `${Number(local.lat).toFixed(6)}|${Number(local.lon).toFixed(6)}`;
+                const group = localGroups.get(groupKey) || [local];
+                const localIndex = group.indexOf(local);
+                const markerLatLng = getSeparatedMarkerLatLng(local.lat, local.lon, localIndex, group.length);
+                const marker = L.circleMarker(markerLatLng, style);
+                marker.localData = local;
+                marker.bindTooltip(buildLocalTooltipHtml(local), {
+                    sticky: true,
+                    direction: 'top',
+                    opacity: 0.95,
+                    className: 'local-tooltip'
+                });
+
+                marker.bindPopup(`
+                    <div style="font-size: 12px; font-family: Arial, sans-serif; width: 280px;">
+                        <strong style="color: #e74c3c; font-size: 14px;">${escapeHtml(local.nombreLocalVotacion)}</strong><br>
+                        <strong>Mesas:</strong> ${local.mesaCount}<br>
+                        <strong>UBIGEO:</strong> ${escapeHtml(local.idUbigeo)}<br>
+                        <strong>Distrito:</strong> ${escapeHtml(local.Distrito)}<br>
+                        <strong>Provincia:</strong> ${escapeHtml(local.provincia)}<br>
+                        <strong>Departamento:</strong> ${escapeHtml(local.Departamento)}<br>
+                        <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                        <strong style="display: block; margin-bottom: 6px; color: #222;">📊 Resultados Electorales</strong>
+                        <div style="background: #f5f5f5; padding: 8px; border-radius: 3px; margin-bottom: 8px;">
+                            <div style="margin-bottom: 6px;">
+                                <strong style="color: #dc2626;">🔴 JUNTOS POR EL PERÚ</strong><br>
+                                Votos: <strong>${local.votosJuntos}</strong> (${porcentajeJuntos}%)<br>
+                                <div style="background: #fecaca; height: 6px; width: 100%; border-radius: 3px; margin-top: 4px; overflow: hidden;">
+                                    <div style="background: #dc2626; height: 100%; width: ${porcentajeJuntos}%; border-radius: 3px;"></div>
+                                </div>
+                            </div>
+                            <div>
+                                <strong style="color: #0284c7;">🔵 RENOVACIÓN POPULAR</strong><br>
+                                Votos: <strong>${local.votosRenovacion}</strong> (${porcentajeRenovacion}%)<br>
+                                <div style="background: #dbeafe; height: 6px; width: 100%; border-radius: 3px; margin-top: 4px; overflow: hidden;">
+                                    <div style="background: #0ea5e9; height: 100%; width: ${porcentajeRenovacion}%; border-radius: 3px;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <strong>Total de Votos:</strong> ${totalVotos}<br>
+                        <strong>Mesas del local:</strong><br>
+                        <div style="margin-top: 6px; line-height: 1.6;">${buildMesasListHtml(local.mesaIds, local.mesas)}</div>
+                        <hr style="margin: 8px 0; border: none; border-top: 1px solid #ddd;">
+                        <strong>Coordenadas:</strong><br>
+                        Lat: ${local.lat.toFixed(6)}, Lon: ${local.lon.toFixed(6)}<br>
+                        <small style="color: #9ca3af;">Mesas en conteo: ${local.mesasEnConteoCount}</small><br>
+                        ${local.mesasSinVecinasCount > 0 ? `<small style="color: #dc2626; font-weight: bold;">⚠️ Mesas sin vecinas: ${local.mesasSinVecinasCount}</small>` : ''}
+                    </div>
+                `);
+
+                marker.on('click', () => {
+                    scrollToLocal(local.key);
+                });
+
+                marker.addTo(map);
+                localMarkers.push(marker);
+                localMarkerIndex.set(local.key, marker);
+            });
+
+            const localesVisibles = document.getElementById('locales-visibles');
+            if (localesVisibles) {
+                localesVisibles.textContent = localMarkers.length;
+            }
+
+            refreshMarkerStyles();
+        }
+
+        // Actualizar lista de locales
+        function updateMesaList() {
+            const query = searchInput.value.toLowerCase();
+            let filtered = localesData;
+
+            if (query) {
+                filtered = localesData.filter(local => {
+                    const mesasJoined = local.mesaIds.join(' ');
+                    return (
+                        mesasJoined.includes(query) ||
+                        (local.nombreLocalVotacion && local.nombreLocalVotacion.toLowerCase().includes(query)) ||
+                        (local.idUbigeo && local.idUbigeo.includes(query)) ||
+                        (local.Distrito && local.Distrito.toLowerCase().includes(query)) ||
+                        (local.provincia && local.provincia.toLowerCase().includes(query)) ||
+                        (local.Departamento && local.Departamento.toLowerCase().includes(query))
+                    );
+                });
+            }
+
+            if (filtered.length === 0) {
+                mesaList.innerHTML = '<div class="no-results">No se encontraron locales</div>';
+                return;
+            }
+
+            mesaList.innerHTML = filtered.slice(0, 50).map(local => {
+                const totalVotos = local.votosJuntos + local.votosRenovacion;
+                let ganador, colorGanador;
+                if (totalVotos === 0) {
+                    ganador = 'Sin votos (en conteo)';
+                    colorGanador = '#9ca3af';
+                } else if (local.votosJuntos > local.votosRenovacion) {
+                    ganador = 'Juntos por el Perú';
+                    colorGanador = '#dc2626';
+                } else if (local.votosRenovacion > local.votosJuntos) {
+                    ganador = 'Renovación Popular';
+                    colorGanador = '#0ea5e9';
+                } else {
+                    ganador = 'Empate';
+                    colorGanador = '#fcd34d';
+                }
+                const mesasPreview = local.mesaIds.slice(0, 6).join(', ');
+                const mesasExtra = local.mesaIds.length > 6 ? ` ... +${local.mesaIds.length - 6}` : '';
+                
+                return `
+                    <div class="mesa-info" data-local-key="${escapeHtml(local.key)}" onclick="focusLocal('${escapeHtml(local.key)}')">
+                        <div class="mesa-mesa">${escapeHtml(local.nombreLocalVotacion)}</div>
+                        <div class="mesa-local">${local.mesaCount} mesas</div>
+                        <div class="mesa-ubigeo">UBIGEO: ${escapeHtml(local.idUbigeo)}</div>
+                        <div style="font-size: 10px; color: #666; margin-top: 3px;">
+                            Mesas: ${escapeHtml(mesasPreview)}${escapeHtml(mesasExtra)}
+                        </div>
+                        <div style="font-size: 10px; color: #7f8c8d; margin-top: 2px;">
+                            ✓ Datos verificados
+                        </div>
+                        ${local.mesasEnConteoCount > 0 ? `<div style="font-size: 10px; color: #9ca3af; margin-top: 2px;">⏳ ${local.mesasEnConteoCount} mesa(s) en conteo</div>` : ''}
+                        <div style="font-size: 11px; margin-top: 4px; padding-top: 4px; border-top: 1px solid #eee;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 2px;">
+                                <span style="color: #dc2626; font-weight: bold;">🔴 ${local.votosJuntos}</span>
+                                <span style="color: #0ea5e9; font-weight: bold;">🔵 ${local.votosRenovacion}</span>
+                            </div>
+                            <div style="text-align: center; font-size: 10px; color: ${colorGanador}; font-weight: bold;">
+                                ${ganador} (${totalVotos} votos)
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // Navegar a una mesa
+        function flyToMesa(lat, lon) {
+            map.flyTo([lat, lon], 16, { duration: 0.8 });
+        }
+
+        function focusLocal(localKey) {
+            const marker = localMarkerIndex.get(String(localKey));
+            if (!marker) {
+                return;
+            }
+
+            const latLng = marker.getLatLng();
+            map.flyTo(latLng, 17, { duration: 0.8 });
+            setTimeout(() => marker.openPopup(), 850);
+        }
+
+        function scrollToLocal(localKey) {
+            const element = document.querySelector(`[data-local-key="${CSS.escape(String(localKey))}"]`);
+            if (element) {
+                element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                element.style.backgroundColor = '#ffe5e0';
+                setTimeout(() => element.style.backgroundColor = '', 1500);
+            }
+        }
+
+        // Event listeners
+        searchInput.addEventListener('input', updateMesaList);
+        document.getElementById('mesas-conteo-btn').addEventListener('click', listMesasEnConteo);
+        if (analysisScopeSelect) {
+            analysisScopeSelect.addEventListener('change', (event) => {
+                selectedAnalysisScope = event.target.value === '10km' ? '10km' : '5km';
+                renderReportView();
+            });
+        }
+        // Listener for modal scope select will be set up in renderAnalysisModalFromState()
+        // when the modal is open and the element exists
+        map.on('zoomend', refreshMarkerStyles);
+        document.addEventListener('click', (event) => {
+            const mesaLink = event.target.closest('.mesa-link');
+            if (!mesaLink) {
+                const analysisActionBtn = event.target.closest('.analysis-action-btn');
+                if (analysisActionBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const mesaIdForArea = analysisActionBtn.dataset.mesa;
+                    if (mesaIdForArea) {
+                        openAnalysisModal(mesaIdForArea, analysisActionBtn);
+                    }
+                    return;
+                }
+
+                const analysisMesaLink = event.target.closest('.analysis-mesa-link');
+                if (!analysisMesaLink) {
+                    return;
+                }
+
+                event.preventDefault();
+                event.stopPropagation();
+                const mesaIdFromAnalysis = analysisMesaLink.dataset.mesa;
+                if (mesaIdFromAnalysis) {
+                    openAnalysisModal(mesaIdFromAnalysis);
+                }
+                return;
+            }
+
+            event.preventDefault();
+            event.stopPropagation();
+            const mesaId = mesaLink.dataset.mesa;
+            if (mesaId) {
+                openMesaPopup(mesaId);
+            }
+        });
+
+        // Función para abrir modal de análisis detallado
+        async function openAnalysisModal(mesaId, triggerBtn = null) {
+            const modalOverlay = document.getElementById('analysis-modal-overlay');
+            if (!modalOverlay) {
+                console.error('Modal overlay not found');
+                return;
+            }
+            modalOverlay.classList.add('active');
+            renderAnalysisModalLoading(mesaId);
+            setAnalysisActionButtonLoading(triggerBtn, true);
+            
+            try {
+                const response = await fetch(`/api/analisis?mesa=${encodeURIComponent(mesaId)}`);
+                const payload = await response.json();
+                if (!response.ok) throw new Error(payload.error || 'No se pudo cargar datos');
+                
+                const s = payload.summary || {};
+                const vecinos5 = Array.isArray(payload.vecinos_5km) ? payload.vecinos_5km : [];
+                const vecinos10 = Array.isArray(payload.vecinos_10km) ? payload.vecinos_10km : [];
+
+                currentModalAnalysisState = {
+                    mesaId,
+                    summary: s,
+                    vecinos5,
+                    vecinos10,
+                };
+
+                // Wait for layout to settle before creating Leaflet map.
+                requestAnimationFrame(() => {
+                    requestAnimationFrame(() => {
+                        renderAnalysisModalFromState();
+                    });
+                });
+            } catch (error) {
+                alert('Error al cargar análisis: ' + error.message);
+            } finally {
+                setAnalysisActionButtonLoading(triggerBtn, false);
+            }
+        }
+        
+        function closeAnalysisModal() {
+            const modalOverlay = document.getElementById('analysis-modal-overlay');
+            modalOverlay.classList.remove('active');
+            if (window.analysisMap) {
+                window.analysisMap.remove();
+                window.analysisMap = null;
+            }
+            currentModalAnalysisState = null;
+            window.modalScopeListenerAttached = false;
+        }
+        
+        function toggleNeighborsExpand() {
+            const list = document.getElementById('modal-neighbors-list');
+            const toggle = document.getElementById('modal-neighbors-toggle');
+            list.classList.toggle('collapsed');
+            toggle.classList.toggle('collapsed');
+        }
+        
+        function initAnalysisModal(mesaData, vecinosAplicados, radiusKm, scopeTitle) {
+            const mapContainer = document.getElementById('modal-map-container');
+            const mesaLat = Number(mesaData.lat);
+            const mesaLon = Number(mesaData.lon);
+            const vecinosValidos = (vecinosAplicados || []).filter((vecina) => Number.isFinite(Number(vecina.lat)) && Number.isFinite(Number(vecina.lon)));
+            const finalRadiusKm = Number.isFinite(Number(radiusKm)) && Number(radiusKm) > 0 ? Number(radiusKm) : 5;
+            const finalScopeTitle = scopeTitle || '5 km';
+            
+            // Remove old map if exists
+            if (window.analysisMap) {
+                window.analysisMap.remove();
+            }
+            
+            if (!Number.isFinite(mesaLat) || !Number.isFinite(mesaLon)) {
+                mapContainer.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:#6b7280;font-weight:600;">No hay coordenadas disponibles para esta mesa.</div>';
+                return;
+            }
+
+            mapContainer.innerHTML = '';
+            const mesaPoint = [mesaLat, mesaLon];
+
+            // Create new map once the modal layout is visible.
+            window.analysisMap = L.map(mapContainer, {
+                zoomControl: true
+            }).setView(mesaPoint, 12);
+            const tileLayer = L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                maxZoom: 19,
+                attribution: '© OpenStreetMap'
+            }).addTo(window.analysisMap);
+            
+            // Add radius circle by selected scope
+            const radiusCircle = L.circle(mesaPoint, finalRadiusKm * 1000, {
+                color: '#e74c3c',
+                fillColor: '#e74c3c',
+                fillOpacity: 0.18,
+                weight: 2.5,
+                dashArray: '5, 5'
+            }).addTo(window.analysisMap);
+            
+            // Add mesa marker
+            const mesaMarker = L.circleMarker(mesaPoint, {
+                radius: 8,
+                fillColor: '#e74c3c',
+                color: '#c0392b',
+                weight: 2,
+                opacity: 1,
+                fillOpacity: 0.8
+            }).bindPopup(`<strong>Mesa ${escapeHtml(mesaData.mesa)}</strong><br>${escapeHtml(mesaData.nombre_local)}<br>Ámbito: ${escapeHtml(finalScopeTitle)}`)
+             .bindTooltip(`Mesa ${escapeHtml(mesaData.mesa)}`, {
+                 sticky: true,
+                 direction: 'top',
+                 opacity: 0.95,
+                 className: 'modal-mesa-tooltip'
+             })
+             .addTo(window.analysisMap);
+            
+            // Add neighbor markers with blinking
+            const layers = [radiusCircle, mesaMarker];
+            const groupedNeighbors = new Map();
+            vecinosValidos.forEach((v) => {
+                const groupKey = `${Number(v.lat).toFixed(6)}|${Number(v.lon).toFixed(6)}`;
+                if (!groupedNeighbors.has(groupKey)) {
+                    groupedNeighbors.set(groupKey, []);
+                }
+                groupedNeighbors.get(groupKey).push(v);
+            });
+
+            for (const [groupKey, group] of groupedNeighbors.entries()) {
+                group.forEach((v, index) => {
+                    const winnerIsJuntos = Number(v.votos_juntos || 0) > Number(v.votos_renovacion || 0);
+                    const winnerIsRenov = Number(v.votos_renovacion || 0) > Number(v.votos_juntos || 0);
+                    const markerStyle = winnerIsJuntos
+                        ? { fillColor: '#dc2626', color: '#b91c1c' }
+                        : winnerIsRenov
+                            ? { fillColor: '#0ea5e9', color: '#0284c7' }
+                            : { fillColor: '#f59e0b', color: '#d97706' };
+                    const [offsetLat, offsetLon] = getSeparatedMarkerLatLng(Number(v.lat), Number(v.lon), index, group.length);
+                    const marker = L.circleMarker([offsetLat, offsetLon], {
+                        radius: 6,
+                        fillColor: markerStyle.fillColor,
+                        color: markerStyle.color,
+                        weight: 1.5,
+                        opacity: 0.95,
+                        fillOpacity: 0.9,
+                        className: 'neighbor-marker'
+                    }).bindPopup(`Mesa ${escapeHtml(v.mesa_vecina)}<br>Distancia: ${Number(v.distancia_km || 0).toFixed(2)} km<br>Ámbito: ${escapeHtml(finalScopeTitle)}`)
+                     .bindTooltip(`Mesa ${escapeHtml(v.mesa_vecina)}`, {
+                         sticky: true,
+                         direction: 'top',
+                         opacity: 0.95,
+                         className: 'modal-mesa-tooltip'
+                     })
+                     .addTo(window.analysisMap);
+                    layers.push(marker);
+                });
+            }
+
+            const renderMap = () => {
+                window.analysisMap.invalidateSize();
+                const groupBounds = L.featureGroup(layers).getBounds();
+                const finalBounds = radiusCircle.getBounds();
+                if (groupBounds.isValid()) {
+                    window.analysisMap.fitBounds(groupBounds.pad(0.08));
+                } else if (finalBounds.isValid()) {
+                    window.analysisMap.fitBounds(finalBounds.pad(0.12));
+                } else {
+                    window.analysisMap.setView(mesaPoint, 13);
+                }
+                mesaMarker.openPopup();
+            };
+
+            tileLayer.once('load', renderMap);
+            setTimeout(renderMap, 250);
+        }
+        
+        // Cargar datos al inicio
+        loadData();
+    </script>
+    <!-- Analysis Modal -->
+    <div id="analysis-modal-overlay" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-left">
+                <div id="modal-map-container" class="modal-map"></div>
+            </div>
+            <div class="modal-right">
+                <div class="modal-header">
+                    <h2 id="modal-header-title">Mesa - Análisis Detallado</h2>
+                    <div class="modal-scope-control">
+                        <label for="modal-scope-select">Ámbito</label>
+                        <select id="modal-scope-select">
+                            <option value="5km" selected>5 km (fallback 10 km)</option>
+                            <option value="10km">10 km</option>
+                        </select>
+                    </div>
+                    <button class="modal-close-btn" onclick="closeAnalysisModal()">Cerrar</button>
+                </div>
+                <div class="modal-columns">
+                    <div class="modal-column">
+                        <h3>📊 Datos de la Mesa</h3>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Juntos por Perú:</span>
+                            <span class="modal-data-value" id="modal-mesa-juntos">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Renovación Popular:</span>
+                            <span class="modal-data-value" id="modal-mesa-renov">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Válidos:</span>
+                            <span class="modal-data-value" id="modal-mesa-validos">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Diferencia (%):</span>
+                            <span class="modal-data-value" id="modal-mesa-diff">-</span>
+                        </div>
+                    </div>
+                    <div class="modal-column">
+                        <h3 id="modal-neighbor-scope-title">📍 Promedio Vecinas (5 km)</h3>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Total de vecinas:</span>
+                            <span class="modal-data-value" id="modal-neighbor-total">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Juntos por Perú:</span>
+                            <span class="modal-data-value" id="modal-avg-juntos">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Renovación Popular:</span>
+                            <span class="modal-data-value" id="modal-avg-renov">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Diferencia (%):</span>
+                            <span class="modal-data-value" id="modal-avg-diff">-</span>
+                        </div>
+                        <div class="modal-data-row">
+                            <span class="modal-data-label">Vecinas con datos:</span>
+                            <span class="modal-data-value" id="modal-neighbor-count">-</span>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-summary">
+                    <h4>🎯 Resumen Comparativo</h4>
+                    <div style="margin-bottom: 8px; font-size: 12px; color: #555;">
+                        Distancia entre diferencias:
+                    </div>
+                    <div class="modal-summary-value" id="modal-summary-distance">-</div>
+                    <div id="modal-summary-scope-info" style="margin-top: 8px; font-size: 11px; color: #4b5563;"></div>
+                    <div style="margin-top: 8px; font-size: 11px; color: #666;">
+                        Valores más cercanos indican mayor similitud con el entorno.
+                    </div>
+                </div>
+                <div class="modal-neighbors-container">
+                    <div class="modal-neighbors-header" onclick="toggleNeighborsExpand()">
+                        <h4>
+                            <span>📋 Detalle de Vecinas</span>
+                            <span class="modal-neighbors-toggle" id="modal-neighbors-toggle">▼</span>
+                        </h4>
+                    </div>
+                    <div class="modal-neighbors-list" id="modal-neighbors-list"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</body>
+</html>
